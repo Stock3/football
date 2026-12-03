@@ -402,7 +402,7 @@
   "game": "g20261204",
   "open": true,
   "startedAt": "2026-12-03T08:30:19.940Z",
-  "announced": null,
+  "announced": "2026-12-03T18:53:55.830Z",
   "short": false,
   "queueFront": [],
   "inv": {
@@ -490,7 +490,8 @@
    },
    "p23": {
     "at": "2026-12-03T18:42:54.783Z",
-    "ans": null
+    "ans": "yes",
+    "msg": 984
    }
   }
  }
