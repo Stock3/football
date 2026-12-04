@@ -1175,7 +1175,14 @@
    "name": "Макс Д",
    "active": true,
    "tg": "DeyMaxX",
-   "prio": 16
+   "prio": 16,
+   "top": [
+    {
+     "id": "tmx9ggfbkojm",
+     "d": "2026-12-04",
+     "a": 81
+    }
+   ]
   },
   {
    "id": "p23",
