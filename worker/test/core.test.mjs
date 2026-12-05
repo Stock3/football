@@ -69,7 +69,7 @@ test("/start: невідомий гравець і невідомий username",
   assert.match(core.onMessage(C0(), pm("/start", 1, "nobody")).msgs[0].text, /Щоб я знав, хто ти/);
 });
 const BANK = "https://send.monobank.ua/jar/abc";
-const BTN = { inline_keyboard: [[{ text: "💳 Поповнити", url: BANK }]] };
+const BTN = { inline_keyboard: [[{ text: "💳 Поповнити", web_app: { url: BANK } }]] }; // https-банка → web_app (TOPUP_WEBAPP)
 test("/balance: баланс, остання списана гра; кнопка «💳 Поповнити» — завжди, хоч у плюсі; тексту з посиланням немає", () => {
   const data = fixture(); data.settings.bank = BANK;
   data.players[2].top.push({ id: "t1", d: "2026-11-07", a: 19.5 });
@@ -373,7 +373,8 @@ test("/notify: без токена 401, без права запису 403, CORS
   r = await worker.fetch(req("/notify", { method: "OPTIONS", headers: { Origin: "https://evil.example" } }), env, ctxMock());
   assert.equal(r.status, 403);
 });
-test("/notify thanks / remind / gather / cancel", async () => {
+test("/notify thanks / remind / gather / cancel", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW }); // вікно подяк (21 день) рахується від сьогодні
   const data = fixture();
   data.players[0].top = [{ id: "t9", d: "2026-11-10", a: 81 }]; data.players[2].top.push({ id: "t8", d: "2026-11-10", a: 10 });
   const w = mockWorld({ data });
@@ -417,7 +418,8 @@ test("/notify unlink: потрібен токен; привʼязка приби
     assert.equal(w.commits.length, 1);
   });
 });
-test("cron: нагадування за розкладом один раз за слот", async () => {
+test("cron: нагадування за розкладом один раз за слот", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: NOW });
   const data = fixture(); data.settings.remind.times = ["00:00"];
   data.players[2].top.push({ id: "t8", d: "2026-11-10", a: 5 });
   // підсумок гри g1 уже надіслано — тут перевіряємо лише нагадування й подяки

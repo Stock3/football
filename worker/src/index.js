@@ -222,8 +222,9 @@ async function cron(env) {
   try { await pollRun(env, { t: "tick" }); } catch (e) { console.log("cron опитування:", e.message); }
   const st = await load(env), C = ctx(env, st);
   // подяки й підсумки гри — страховка, якщо сайт не достукався до /notify; нагадування — за розкладом з Налаштувань
-  const a = core.thanks(C), p = core.postGame(C), b = core.reminders(C);
-  await run(env, st, C, { msgs: [...a.msgs, ...p.msgs, ...b.msgs], ops: [...a.ops, ...b.ops] });
+  // нагадування перед грою (за settings.gameSoon.before хв) і дні народження (лише організатору) — один раз
+  const a = core.thanks(C), p = core.postGame(C), b = core.reminders(C), s = core.gameSoon(C), d = core.birthdays(C);
+  await run(env, st, C, { msgs: [...a.msgs, ...p.msgs, ...b.msgs, ...s.msgs, ...d.msgs], ops: [...a.ops, ...b.ops] });
 }
 
 // ---------- налаштування webhook ----------

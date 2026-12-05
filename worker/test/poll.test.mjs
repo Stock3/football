@@ -349,7 +349,7 @@ function pgFixture(sy, sb) {
 }
 const ctxNow = (data, tg, now = NOW) => core.context({ data, DEF, tg: tg || { chats: allChats() }, now, site: "", rand: () => 0 });
 const BANK = "https://send.monobank.ua/jar/xyz";
-const BTN = { inline_keyboard: [[{ text: "💳 Поповнити", url: BANK }]] };
+const BTN = { inline_keyboard: [[{ text: "💳 Поповнити", web_app: { url: BANK } }]] };
 test("підсумок гри: результат + списано й баланс; кнопка «💳 Поповнити» лише коли баланс < 0 (організатору теж); текст без посилання; paid не враховується", () => {
   const data = pgFixture(10, 8); data.settings.bank = BANK;
   const r = core.postGame(ctxNow(data), "g7");
@@ -408,7 +408,7 @@ test("старий paid (і на запланованій грі) нічого �
   assert.match(rm.msgs.find((m) => m.pid === "p1").text, /^👋 Аня, баланс у мінусі \(-81 грн\), поповни, будь ласка/);
   assert.equal(rm.msgs.find((m) => m.pid === "p1").kb, undefined, "банки немає — без кнопки");
   data.settings.bank = BANK;
-  assert.ok(core.reminders(ctxNow(data), { manual: true }).msgs.every((m) => m.kb && m.kb.inline_keyboard[0][0].url === BANK));
+  assert.ok(core.reminders(ctxNow(data), { manual: true }).msgs.every((m) => m.kb && m.kb.inline_keyboard[0][0].web_app.url === BANK));
 });
 
 // ---------- погода (погодинний вигляд) ----------

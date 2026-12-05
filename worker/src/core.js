@@ -33,6 +33,7 @@ export function settings(data, DEF) {
   S.verdicts = { ...DEF.verdicts, ...(st.verdicts || {}) };
   S.poll = normPoll(st.poll, DEF);
   S.say = { ...(DEF.say || {}), ...(st.say || {}) };
+  S.gameSoon = normSoon(st.gameSoon, DEF);
   for (const k of BAL_TEXTS) if ([].concat(S[k] ?? []).some(BAL.legacy)) S[k] = DEF[k];
   return S;
 }
@@ -59,6 +60,11 @@ export function normPoll(src, DEF) {
   p.dayEvery = Math.min(240, Math.max(15, Math.round(+p.dayEvery) || 30));
   return p;
 }
+// Нагадування перед грою: on — увімкнено; before — за скільки хвилин до гри (5–600)
+export function normSoon(src, DEF) {
+  const g = { ...((DEF && DEF.gameSoon) || {}), ...(src && typeof src === "object" ? src : {}) };
+  return { on: g.on !== false, before: Math.min(600, Math.max(5, Math.round(+g.before) || 60)) };
+}
 export function pad2(n) { return String(n).padStart(2, "0"); }
 export function hm(t) { const m = String(t ?? "").trim().match(/^(\d{1,2}):(\d{2})$/); return m && +m[1] < 24 && +m[2] < 60 ? pad2(+m[1]) + ":" + m[2] : ""; }
 
@@ -79,9 +85,10 @@ export function nextFriday(T) {
 export const gameTime = (S) => hm(S.time) || "21:00";
 
 // ---------- стан (tg.json) ----------
-// { chats: {pid: {id, u, at}}, sent: {id: {pid: {thx?, pg?, r: []}}}, slots: ["YYYY-MM-DD HH:MM"], poll?, bc? }
+// { chats: {pid: {id, u, at}}, sent: {id: {pid: {thx?, pg?, soon?, r: []}}}, slots: ["YYYY-MM-DD HH:MM"], poll?, bc?, bd? }
+// bd — дата («YYYY-MM-DD»), коли організатору вже написали про дні народження (окремо від sent: там id без гри/поповнення прибираються)
 // bc — розсилка організатора, що готується (окремо від poll.wait — причини /out): {step:"text"|"preview", aud:"all"|"game", at, id?, text?, ids?}
-// id у sent — або id гри (pg — підсумок гри зі списанням; r — нагадування про мінусовий баланс, привʼязані до останньої списаної гри),
+// id у sent — або id гри (pg — підсумок гри зі списанням; soon — нагадування перед грою; r — нагадування про мінусовий баланс, привʼязані до останньої списаної гри),
 // або id поповнення players[].top[].id (thx — подяку за поповнення надіслано). poll — стан опитування (див. poll.js).
 // r — записи «YYYY-MM-DD HH:MM» (слот розкладу) або «YYYY-MM-DD manual» (кнопка на сайті); старі — просто дата.
 export function normState(tg) {
@@ -89,9 +96,10 @@ export function normState(tg) {
   const s = { chats: { ...(tg.chats || {}) }, sent: JSON.parse(JSON.stringify(tg.sent || {})), slots: [...(tg.slots || [])] };
   if (tg.poll && typeof tg.poll === "object") s.poll = JSON.parse(JSON.stringify(tg.poll));
   if (tg.bc && typeof tg.bc === "object") s.bc = JSON.parse(JSON.stringify(tg.bc));
+  if (typeof tg.bd === "string" && tg.bd) s.bd = tg.bd;
   return s;
 }
-const sentGet = (tg, gid, pid) => { const x = tg.sent[gid] && tg.sent[gid][pid]; return { thx: x && x.thx, pg: x && x.pg, r: (x && x.r) || [] }; };
+const sentGet = (tg, gid, pid) => { const x = tg.sent[gid] && tg.sent[gid][pid]; return { thx: x && x.thx, pg: x && x.pg, soon: x && x.soon, r: (x && x.r) || [] }; };
 
 // Застосувати операції до стану. Чиста функція: можна повторити на свіжому tg.json після 409.
 export function applyOps(tg, ops, data, today) {
@@ -104,6 +112,8 @@ export function applyOps(tg, ops, data, today) {
     } else if (o.op === "unlink") delete s.chats[o.pid];
     else if (o.op === "thx") { const x = ent(o.gid, o.pid); if (!x.thx) x.thx = o.at; }
     else if (o.op === "pg") { const x = ent(o.gid, o.pid); if (!x.pg) x.pg = o.at; }
+    else if (o.op === "soon") { const x = ent(o.gid, o.pid); if (!x.soon) x.soon = o.at; }
+    else if (o.op === "bd") { if (!s.bd || o.date > s.bd) s.bd = o.date; }
     else if (o.op === "r") { const x = ent(o.gid, o.pid); if (!x.r.includes(o.key)) x.r.push(o.key); }
     else if (o.op === "slots") for (const k of o.keys) if (!s.slots.includes(k)) s.slots.push(k);
   }
@@ -113,7 +123,7 @@ export function applyOps(tg, ops, data, today) {
   const ids = new Set([...((data && data.games) || []).map((g) => g.id), ...topIds(data)]);
   for (const gid of Object.keys(s.sent)) {
     if (data && !ids.has(gid)) { delete s.sent[gid]; continue; }
-    for (const pid of Object.keys(s.sent[gid])) { const x = s.sent[gid][pid]; if (!x.thx && !x.pg && !(x.r || []).length) delete s.sent[gid][pid]; }
+    for (const pid of Object.keys(s.sent[gid])) { const x = s.sent[gid][pid]; if (!x.thx && !x.pg && !x.soon && !(x.r || []).length) delete s.sent[gid][pid]; }
     if (!Object.keys(s.sent[gid]).length) delete s.sent[gid];
   }
   return s;
@@ -129,6 +139,8 @@ export function describeOps(ops, data) {
   if (ops.some((o) => o.op === "thx")) parts.push("подяки за поповнення");
   if (ops.some((o) => o.op === "pg")) parts.push("підсумки гри");
   if (ops.some((o) => o.op === "r")) parts.push("нагадування");
+  if (ops.some((o) => o.op === "soon")) parts.push("нагадування перед грою");
+  if (ops.some((o) => o.op === "bd")) parts.push("дні народження");
   if (!parts.length) parts.push("оновлено стан");
   return parts.join("; ");
 }
@@ -184,8 +196,16 @@ export const balInfo = (C, pid) => BAL.info(C.data, C.S, pid);
 export const money = (n) => BAL.fmt(n);
 // Банка Monobank (settings.bank) — лише коректне http(s)-посилання (Telegram відхиляє повідомлення з некоректною URL-кнопкою)
 export const jarUrl = (C) => (/^https?:\/\/\S+$/.test(String(C.S.bank || "").trim()) ? String(C.S.bank).trim() : "");
-// Інлайн-кнопка «💳 Поповнити» під повідомленням; без банки кнопки немає (undefined). Через deliver() доходить і в режимі тесту
-export const topupKb = (C) => { const u = jarUrl(C); return u ? { inline_keyboard: [[{ text: "💳 Поповнити", url: u }]] } : undefined; };
+// ЕКСПЕРИМЕНТ: «💳 Поповнити» (внизу чату й під повідомленнями) — web_app-кнопка: банка відкривається в Telegram одразу,
+// платити можна будь-якою карткою, без застосунку Monobank. Повернути звичайні кнопки: TOPUP_WEBAPP = false.
+const TOPUP_WEBAPP = true;
+const httpsUrl = (u) => (/^https:\/\/\S+$/.test(String(u || "").trim()) ? String(u).trim() : "");
+// Інлайн-кнопка «💳 Поповнити» під повідомленням: https-банка — web_app, http — звичайне посилання; без банки кнопки немає (undefined).
+// Через deliver() доходить і в режимі тесту (tagKb не чіпає кнопок без callback_data)
+export const topupKb = (C) => {
+  const w = TOPUP_WEBAPP ? httpsUrl(C.S.bank) : "", u = jarUrl(C);
+  return w ? { inline_keyboard: [[{ text: "💳 Поповнити", web_app: { url: w } }]] } : u ? { inline_keyboard: [[{ text: "💳 Поповнити", url: u }]] } : undefined;
+};
 const NO_JAR = "Посилання на банку ще не налаштоване";
 // {jar} більше не підставляє посилання (його замінила кнопка): у вже збережених текстах дає порожній рядок.
 // Рядок, що складався лише з {jar}, прибирається разом з переносом, щоб не лишати порожніх рядків.
@@ -214,9 +234,6 @@ export const MENU = {
 };
 const BTN_CMD = Object.fromEntries(Object.values(MENU).map(([t, c]) => [noVs(t), c]));
 // Клавіатура гравця; адміну (settings.org) — ще рядок «⚙️ Адмін»
-// ЕКСПЕРИМЕНТ: «💳 Поповнити» внизу — web_app-кнопка (відкриває банку в Telegram одразу). Повернути звичайну кнопку: TOPUP_WEBAPP = false.
-const TOPUP_WEBAPP = true;
-const httpsUrl = (u) => (/^https:\/\/\S+$/.test(String(u || "").trim()) ? String(u).trim() : "");
 // C (необовʼязково) — для web_app-кнопки; без https-банку — звичайна текстова кнопка (→ /topup)
 export const mainKb = (admin, C) => {
   const bank = TOPUP_WEBAPP && C && C.S ? httpsUrl(C.S.bank) : "";
@@ -445,6 +462,56 @@ export function reminders(C, { manual = false, player = "" } = {}) {
     out.msgs.push(toPlayer(C, pid, fill(noJar(pick(C, C.S.reminders)), { ...balVars(C, pid, bal), date: g ? dmon(g.date) : "" }), g ? [{ op: "r", gid: g.id, pid, key }] : [], topupKb(C)));
   }
   if (slots.length && !testOn(C)) out.ops.push({ op: "slots", keys: slots }); // у тесті слот не «спалюємо»: дедуплікація — по r у грі
+  return out;
+}
+
+// ---------- 3б. нагадування перед грою ----------
+// Сьогоднішня гра (дата Києва = дата гри; не скасована й без рахунку): з моменту «час гри − before хв» і до початку гри —
+// один раз кожному з c/y/b, у кого є бот (sent[гра][pid].soon). Тихі години не діють; cron запізнився — не страшно,
+// аби ще до гри; після початку — нічого. {min} — скільки хвилин лишилось насправді.
+// У режимі тесту — лише гра опитування (tg.poll.game), усе адміну з «👤 для Імʼя:» (через chatFor/deliver).
+const toMin = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+export function gameSoon(C) {
+  const out = { msgs: [], ops: [] };
+  const G = C.S.gameSoon;
+  if (!G || !G.on) return out;
+  const gt = gameTime(C.S), left = toMin(gt) - toMin(C.T.time);
+  if (!(left > 0 && left <= G.before)) return out;
+  const texts = [].concat(C.S.gameSoonText || []).filter(Boolean);
+  if (!texts.length) return out;
+  const at = C.now.toISOString();
+  for (const g of C.data.games) {
+    if (g.date !== C.T.date || g.x || played(g) || !inTestScope(C, g)) continue;
+    for (const pid of gameIds(g)) {
+      if (sentGet(C.tg, g.id, pid).soon || !chatFor(C, pid)) continue;
+      out.msgs.push(toPlayer(C, pid, fill(pick(C, texts), { ...gameVars(C, g, pid), time: gt, min: left }), [{ op: "soon", gid: g.id, pid, at }]));
+    }
+  }
+  return out;
+}
+
+// ---------- 3в. дні народження — лише організатору ----------
+// Щодня, перший cron о BD_FROM чи пізніше (Київ): «🎂 Сьогодні ДН: Стас (30), Аня» — вік, якщо в bd є рік.
+// Один раз на день (tg.bd = дата). Гравцям — нічого; режим тесту нічого не змінює (і так лише адміну).
+// Хто народився 29 лютого — у невисокосний рік 28 лютого.
+export const BD_FROM = "09:00";
+const leap = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+export function birthdays(C) {
+  const out = { msgs: [], ops: [] };
+  const T = C.T, A = adminChat(C);
+  if (T.time < BD_FROM || (C.tg.bd && C.tg.bd >= T.date) || A == null) return out;
+  const y = +T.date.slice(0, 4), md = T.date.slice(5);
+  const who = [];
+  for (const p of C.data.players) {
+    if (p.active === false) continue;
+    const m = String(p.bd || "").match(/^(?:(\d{4})|-)?-(\d{2})-(\d{2})$/);
+    if (!m) continue;
+    const pmd = m[2] + "-" + m[3];
+    if (pmd !== md && !(pmd === "02-29" && md === "02-28" && !leap(y))) continue;
+    who.push(p.name + (m[1] && y > +m[1] ? ` (${y - +m[1]})` : ""));
+  }
+  if (!who.length) return out;
+  out.msgs.push({ chat: A, admin: true, text: "🎂 Сьогодні ДН: " + who.join(", "), ops: [{ op: "bd", date: T.date }] });
   return out;
 }
 

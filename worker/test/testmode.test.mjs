@@ -320,17 +320,18 @@ test("testMode вимкнено: усе як раніше — реальним �
 
 // ---------- кнопка «💳 Поповнити» ----------
 const BANK = "https://send.monobank.ua/jar/abc";
-const urlBtn = (m) => (m.reply_markup ? m.reply_markup.inline_keyboard.flat().filter((b) => b.url) : []);
+// кнопка поповнення: web_app (https-банка) або звичайне посилання; url — куди веде
+const urlBtn = (m) => (m.reply_markup && m.reply_markup.inline_keyboard ? m.reply_markup.inline_keyboard.flat().filter((b) => b.url || b.web_app).map((b) => ({ ...b, url: b.url || b.web_app.url })) : []);
 function withBank(testMode) { const d = fixture(testMode); d.settings.bank = BANK; return d; }
 
-test("testMode: /as Імʼя /balance, /topup — повідомлення в чат адміна з позначкою «👤 для Імʼя:», кнопка-посилання лишається", async (t) => {
+test("testMode: /as Імʼя /balance, /topup — повідомлення в чат адміна з позначкою «👤 для Імʼя:», кнопка web_app лишається", async (t) => {
   clock(t, SAT_NOON);
   const w = mockWorld({ data: withBank(true) });
   await say("/as Борис /balance");
   let m = w.sent.at(-1);
   assert.equal(m.chat_id, ADMIN);
   assert.match(m.text, /^👤 для Борис:\n💰 Баланс: 0 грн$/);
-  assert.deepEqual(m.reply_markup, { inline_keyboard: [[{ text: "💳 Поповнити", url: BANK }]] });
+  assert.deepEqual(m.reply_markup, { inline_keyboard: [[{ text: "💳 Поповнити", web_app: { url: BANK } }]] });
   await say("/as Дана /topup"); // без бота — теж з кнопкою
   m = w.sent.at(-1);
   assert.match(m.text, /^👤 для Дана \(немає бота\):\n💰 Баланс: 0 грн\n/);

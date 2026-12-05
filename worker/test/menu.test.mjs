@@ -161,7 +161,7 @@ test("кнопки «👥 Хто йде», «💰 Баланс», «💳 Поп�
   await say("💰 Баланс", 102);
   assert.match(last(w).text, /^💰 Баланс: 0 грн/);
   await say("💳 Поповнити", 102);
-  assert.equal(last(w).reply_markup.inline_keyboard[0][0].url, "https://send.monobank.ua/jar/abc");
+  assert.deepEqual(last(w).reply_markup.inline_keyboard[0][0].web_app, { url: "https://send.monobank.ua/jar/abc" });
 });
 
 // ---------- адмін: гарди ----------

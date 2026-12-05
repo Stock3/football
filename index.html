@@ -375,6 +375,11 @@ var DEF = /*DEF*/{
  "pollFull":[
   "Нас уже {count} ✅ Не сумуй — ти в черзі, напишу, якщо звільниться місце"
  ],
+ "gameSoon":{"on":true,"before":60},
+ "gameSoonText":[
+  "⏰ Сьогодні гра о {time} — вже через {min} хв. {place}, не забудь 😉",
+  "👟 {name}, через {min} хв футбол ({time}, {place}). Бутси, вода, гарний настрій ✅"
+ ],
  "rainDry":40,
  "wxDry":"✅ Схоже, зіграємо сухими",
  "wxRain":"☔ Можливий дощ",
@@ -757,7 +762,7 @@ function bdayInfo(bd){
 function hasNum(p){return p.num!=null&&p.num!=="";}
 /* ---------- payments ---------- */
 function SET(){var s=S.settings||{},o={};Object.keys(DEF).forEach(function(k){o[k]=s[k]!=null?s[k]:DEF[k];});o.remind=normRemind(s.remind);
-  o.poll=Object.assign({},DEF.poll,s.poll||{}); o.say=Object.assign({},DEF.say,s.say||{});
+  o.poll=Object.assign({},DEF.poll,s.poll||{}); o.say=Object.assign({},DEF.say,s.say||{}); o.gameSoon=Object.assign({},DEF.gameSoon,s.gameSoon||{});
   /* старі тексти моделі «борг за гру» ({debt}, {card}, /status…) замінюються стандартними — так само в worker/src/core.js */
   BAL_TEXTS.forEach(function(k){if([].concat(o[k]==null?[]:o[k]).some(BAL.legacy))o[k]=JSON.parse(JSON.stringify(DEF[k]));});
   return o;}
@@ -1346,7 +1351,11 @@ function settingsView(){
       '<input type="time" step="900" id="s-qfrom" value="'+esc(r.quiet.from)+'"><span>—</span><input type="time" step="900" id="s-qto" value="'+esc(r.quiet.to)+'"></div></div>'+
     '<div class="two"><label class="field">Повторювати кожні, днів<input type="number" min="1" id="s-every" value="'+esc(r.every)+'"></label>'+
     '<label class="field">Максимум нагадувань<input type="number" min="1" id="s-max" value="'+esc(r.max)+'"></label></div>'+
-    '<p class="note">Розклад бот перевіряє кожні 15 хв, тож повідомлення може прийти до 15 хв пізніше вказаного часу. Якщо час припав на тихі години, нагадування чекає їх кінця (в межах того ж дня).</p></div></div>'+
+    '<p class="note">Розклад бот перевіряє кожні 15 хв, тож повідомлення може прийти до 15 хв пізніше вказаного часу. Якщо час припав на тихі години, нагадування чекає їх кінця (в межах того ж дня).</p></div>'+
+    '<label class="chk"><input type="checkbox" id="s-son"'+(s.gameSoon.on!==false?" checked":"")+'> Нагадування перед грою</label>'+
+    '<label class="field">За скільки хвилин до гри <span class="hint">5–600; бот перевіряє кожні 15 хв, тож може прийти трохи пізніше, але завжди до початку гри</span><input type="number" min="5" max="600" step="5" id="s-sbefore" value="'+esc(s.gameSoon.before)+'"></label>'+
+    ta("s-soontext","Текст нагадування перед грою",s.gameSoonText,"{name} {time} {place} {min} (скільки хвилин лишилось) {date} {day}",4)+
+    '<p class="note">Один раз кожному, хто в грі (буде, жовті, сині) і має бота; тихі години не діють. Організатору зранку (з 09:00) бот також пише, у кого сьогодні день народження — гравцям нічого не надсилається.</p></div>'+
     botPeople(s)+
   '<div class="panel pad stack"><div><h2 class="h">Опитування «хто йде»</h2><p class="sub">Бот особисто запрошує гравців по черзі (порядок — у Гравці → Керувати складом), поки не набереться потрібна кількість. Запуск — командою /poll від організатора в боті або автоматично</p></div>'+
     '<label class="chk"><input type="checkbox" id="s-pauto"'+(s.poll.auto?" checked":"")+'> Запускати автоматично</label>'+
@@ -1392,6 +1401,7 @@ function readSets(){
   s.poll._bad=!hm(pt); s.poll._badDay=!hm(pdf);
   POLLT.forEach(function(k){s[k[0]]=splitT(v("s-"+k[0]));});
   s.rainDry=Math.round(num("s-dry",40)); s.wxDry=v("s-wxdry").trim(); s.wxRain=v("s-wxrain").trim(); s.wxWarn=v("s-wxwarn").trim();
+  s.gameSoon={on:document.getElementById("s-son").checked,before:Math.round(num("s-sbefore",60))}; s.gameSoonText=splitT(v("s-soontext"));
   var say={}; SAYK.forEach(function(k){say[k[0]]=v("s-say-"+k[0]).trim()||DEF.say[k[0]];}); s.say=say;
 }
 /* тексти опитування й підсумку гри: [ключ, підпис, підказка] */
@@ -1424,9 +1434,12 @@ function saveSets(){
   var need=["pollInvite","pollRemind","pollYes","pollNo","pollShort","pollBack","pollFull","postW","postL","postD"];
   for(var i=0;i<need.length;i++)if(!s[need[i]].length){toast("Потрібен хоча б один варіант кожного тексту опитування й підсумку гри");return;}
   if(!(s.rainDry>=1&&s.rainDry<=100)){toast("Погода: поріг «сухо» від 1 до 100 %");return;}
+  if(!(s.gameSoon.before>=5&&s.gameSoon.before<=600)){toast("Нагадування перед грою: від 5 до 600 хв");return;}
+  if(s.gameSoon.on&&!s.gameSoonText.length){toast("Нагадування перед грою: потрібен хоча б один текст");return;}
   ui.timesRaw=null;
   /* не губити поля налаштувань, яких форма не знає */
   var old=S.settings||{}; s=Object.assign({},old,s); s.remind=Object.assign({},old.remind||{},r); delete s.remind._bad;
+  s.gameSoon=Object.assign({},old.gameSoon||{},s.gameSoon);
   s.poll=Object.assign({},old.poll||{},pl); delete s.poll._bad; delete s.poll._badDay; s.say=Object.assign({},old.say||{},s.say);
   save(function(){return {v:S.v,settings:s,players:S.players,games:S.games};},"Налаштування збережено","Налаштування оплати й бота");
 }
@@ -1553,7 +1566,7 @@ app.addEventListener("click",function(e){
     case "bal-hist": readTop(); ui.balOpen=ui.balOpen===ds.pid?null:ds.pid; render(); break;
     case "s-save": saveSets(); break;
     case "s-reset": readSets(); ui.sets.thanks=DEF.thanks.slice(); ui.sets.reminders=DEF.reminders.slice(); ui.sets.hello=DEF.hello; ui.sets.verdicts=JSON.parse(JSON.stringify(DEF.verdicts)); ui.sets.gather=DEF.gather.slice(); ui.sets.cancel=DEF.cancel.slice();
-      POLLT.forEach(function(k){ui.sets[k[0]]=DEF[k[0]].slice();}); ui.sets.say=JSON.parse(JSON.stringify(DEF.say)); ui.sets.wxDry=DEF.wxDry; ui.sets.wxRain=DEF.wxRain; ui.sets.wxWarn=DEF.wxWarn; ui.preview=null; ui.previewG=null; render(); toast("Стандартні тексти повернуто. Не забудьте зберегти"); break;
+      POLLT.forEach(function(k){ui.sets[k[0]]=DEF[k[0]].slice();}); ui.sets.gameSoonText=DEF.gameSoonText.slice(); ui.sets.say=JSON.parse(JSON.stringify(DEF.say)); ui.sets.wxDry=DEF.wxDry; ui.sets.wxRain=DEF.wxRain; ui.sets.wxWarn=DEF.wxWarn; ui.preview=null; ui.previewG=null; render(); toast("Стандартні тексти повернуто. Не забудьте зберегти"); break;
     case "s-pv-g": case "s-pv-c": readSets(); var so2=ui.sets, arr2=a==="s-pv-g"?so2.gather:so2.cancel;
       var pg=sortedGames(S.games.filter(function(x){return !played(x)&&gameIds(x).length;})).pop()||sortedGames(S.games.filter(played)).pop();
       ui.previewG=!arr2.length?"Немає текстів":pg?fillT(arr2[Math.floor(Math.random()*arr2.length)],gameVars(pg,gameIds(pg)[0],so2)):"Немає ігор для прикладу"; render(); break;
