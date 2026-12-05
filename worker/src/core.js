@@ -85,7 +85,8 @@ export function nextFriday(T) {
 export const gameTime = (S) => hm(S.time) || "21:00";
 
 // ---------- стан (tg.json) ----------
-// { chats: {pid: {id, u, at}}, sent: {id: {pid: {thx?, pg?, soon?, r: []}}}, slots: ["YYYY-MM-DD HH:MM"], poll?, bc?, bd?, lion? }
+// { chats: {pid: {id, u, at}}, sent: {id: {pid: {thx?, pg?, soon?, r: []}}}, slots: ["YYYY-MM-DD HH:MM"], poll?, bc?, bd?, lion?, ach?, achT? }
+// ach — 🏅 досягнення, про які гравцю вже сказано: {pid: [id]} (achbot.js); achT — те саме в режимі тесту (реальний ach не чіпається)
 // bd — дата («YYYY-MM-DD»), коли організатору вже написали про дні народження (окремо від sent: там id без гри/поповнення прибираються)
 // lion — голосування «🦁 Лев матчу», що триває (див. lion.js): {gid, at, until, ids, votes:{voter: candidate}, msg?:{pid: message_id}}
 // bc — розсилка організатора, що готується (окремо від poll.wait — причини /out): {step:"text"|"preview", aud:"all"|"game", at, id?, text?, ids?}
@@ -99,6 +100,8 @@ export function normState(tg) {
   if (tg.bc && typeof tg.bc === "object") s.bc = JSON.parse(JSON.stringify(tg.bc));
   if (typeof tg.bd === "string" && tg.bd) s.bd = tg.bd;
   if (tg.lion && typeof tg.lion === "object") s.lion = JSON.parse(JSON.stringify(tg.lion));
+  if (tg.ach && typeof tg.ach === "object") s.ach = JSON.parse(JSON.stringify(tg.ach));
+  if (tg.achT && typeof tg.achT === "object") s.achT = JSON.parse(JSON.stringify(tg.achT));
   return s;
 }
 const sentGet = (tg, gid, pid) => { const x = tg.sent[gid] && tg.sent[gid][pid]; return { thx: x && x.thx, pg: x && x.pg, soon: x && x.soon, r: (x && x.r) || [] }; };

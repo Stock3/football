@@ -24,12 +24,14 @@
 //   testreset (/testreset — лише в режимі тесту: скинути опитування й прапорці надсилання тестової гри),
 //   bctext / bccancel (текст розсилки й /cancel), а кнопки «adm:…»/«bc:…» (меню адміна, розсилка) — у cb → admin.js; розсилка — tg.bc.
 //   lion / lionmsg і кнопки «lv:…» — голосування «🦁 Лев матчу» (lion.js; стан — tg.lion, результат — games[].lion/lv).
+//   ach — 🏅 нові досягнення (achbot.js; стан — tg.ach).
 // Режим тесту (settings.testMode): ev.as — id гравця, від імені якого діє адмін (/as; кнопка в перенаправленому повідомленні несе id
 //   гравця третьою частиною callback_data «дія|гра|гравець»). Події не з чату адміна ігноруються.
 import { fill, pick, nameOf, gameIds, gameVars, dmon, played, inQuiet, nextFriday, addDays, gameTime, DAYS, chatFor, testOn, testBlocked, bcActive } from "./core.js";
 import * as admin from "./admin.js";
 import * as stats from "./stats.js";
 import * as lion from "./lion.js";
+import * as achbot from "./achbot.js";
 
 export const REMIND_AFTER_H = 3;
 const H = 3600e3;
@@ -459,12 +461,14 @@ const HANDLERS = {
     delete X.tg.poll; X.P = null;
     delete X.tg.sent[gid];
     lion.reset(X, gid);
+    achbot.reset(X);
     X.head.push(`🧹 Тест скинуто: опитування й прапорці надсилання гри ${gid}. Склад у data.json не чіпав — чернетку гри видали на сайті сам`);
     X.notes.push("тест скинуто");
   },
   sync() {}, // усе робить reconcile/fillSlots/announceCheck у step
   lion: (X) => lion.maintain(X, HOOK), // після підсумку гри: закрити протерміноване голосування «Лев матчу», почати нове
   lionmsg: (X, ev) => lion.delivered(X, ev, HOOK),
+  ach: (X) => achbot.maintain(X, HOOK), // 🏅 після підсумку гри й «Лева матчу»: сказати про нові досягнення (перший раз — тихо)
   nobot(X, ev) {
     if (!X.P) return;
     for (const pid of ev.pids || []) { const inv = X.P.inv[pid]; if (inv && inv.ans == null && !inv.nobot) markNobot(X, pid); }
@@ -507,7 +511,7 @@ const HANDLERS = {
 };
 
 // Що потрібно admin.js від опитування (меню адміна)
-const HOOK = { start: (X) => start(X, false), end: (X) => HANDLERS.end(X), game, current, markNo, toP, edit };
+const HOOK = { start: (X) => start(X, false), end: (X) => HANDLERS.end(X), game, current, markNo, toP, edit, ach: (X) => achbot.maintain(X, HOOK) };
 
 function start(X, auto) {
   const C = X.C, date = pollDate(C), N = need(C);

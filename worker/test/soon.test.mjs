@@ -136,7 +136,7 @@ test("cron 20:15: нагадування перед грою й ДН — оди�
   const s = tgState(w);
   assert.equal(s.bd, "2026-11-13");
   assert.deepEqual(Object.keys(s.sent[GID]).sort(), ["p1", "p2", "p3"]);
-  assert.equal(w.commits.at(-1).message, "Бот: нагадування перед грою; дні народження");
+  assert.ok(w.commits.some((c) => c.message === "Бот: нагадування перед грою; дні народження"));
   const n = w.sent.length;
   t.mock.timers.setTime(+FRI("20:30"));
   await cron();

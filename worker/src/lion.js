@@ -95,6 +95,7 @@ function close(X, H) {
   }
   const note = `лев матчу ${dmon(g.date)}: ` + (names.length ? names.join(", ") : "без лева");
   X.notes.push(note); X.dnotes.push(note);
+  if (H.ach) H.ach(X); // 🏅 «Перший рик» тощо — у тому ж кроці (тим самим комітом)
 }
 
 // Подія lion: закрити протерміноване (або всі проголосували), почати нове; активне старе перед новим — закрити одразу

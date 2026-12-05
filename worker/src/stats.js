@@ -7,6 +7,7 @@
 //   st:<pid>           — картка за сезоном за замовчуванням (останній рік із зіграною грою)
 //   st:<pid>:<season>  — картка за роком або «all» (весь час)
 import { ST } from "./st.js";
+import { ACH } from "./ach.js";
 const hesc = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 // кнопка: [текст, callback_data] або [текст, "url:https://…"]
@@ -89,6 +90,8 @@ export function card(C, pid, season0) {
     const foe = (list, k) => list.slice(0, 2).map((q) => `${hesc(nameOf(C, q.id))} ${q[k]}/${q.g}`).join(" · ");
     sec("Суперники", [...(P.foes.beat.length ? ["💪 " + foe(P.foes.beat, "w")] : []), ...(P.foes.lose.length ? ["😬 " + foe(P.foes.lose, "l")] : [])]);
   }
+  // 🏅 досягнення — за весь час (хто ще не грав — без рядка)
+  if (car) L.push("", `🏅 Досягнень: ${B(ACH.earned(C.data.games, C.data.players, pid).length + "/" + ACH.LIST.length)}`);
   if (car) sec("Віхи", [[car.g, "гра"], [car.w, "перемога"]].map(([v, w]) => `🎯 ${ST.nextMs(v)}-та ${w} — ще ${ST.nextMs(v) - v}`));
   return { text: L.join("\n"), kb: periodKb(C, pid, season), html: true };
 }

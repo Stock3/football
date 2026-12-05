@@ -1,7 +1,7 @@
 // Telegram-бот «Пʼятниця 5×5» на Cloudflare Workers: webhook (миттєві відповіді) + cron кожні 15 хв.
 // Власного сховища немає: data.json, index.html (блок DEF) і tg.json читаються й пишуться в репозиторії
 // через GitHub API: читання — Contents API, запис — Git Data API, усі змінені файли одним комітом (ghCommit). Логіка — у core.js і poll.js (опитування;
-// «🦁 Лев матчу» — lion.js через poll.step); тут лише мережа.
+// «🦁 Лев матчу» — lion.js, «🏅 Досягнення» — achbot.js, обидва через poll.step); тут лише мережа.
 //
 // Ендпоінти:
 //   POST /tg      — webhook Telegram (перевірка X-Telegram-Bot-Api-Secret-Token)
@@ -212,6 +212,8 @@ async function notify(request, env) {
     const res = await run(env, st2, C2, { msgs: [...pg.msgs, ...th.msgs], ops: [] });
     // 🦁 одразу після підсумку гри — голосування «Лев матчу» (не критично: збій не ламає відповідь сайту, cron спробує ще)
     try { await pollRun(env, { t: "lion" }); } catch (e) { console.log("лев матчу:", e.message); }
+    // 🏅 нові досягнення — окремим повідомленням (у підсумок гри не додаються)
+    try { await pollRun(env, { t: "ach" }); } catch (e) { console.log("досягнення:", e.message); }
     console.log(`/notify ${mode}: надіслано ${a.sent.length + res.sent.length}, помилок ${a.failed.length + res.failed.length}`);
     return json({ ok: true, sent: [...a.sent, ...res.sent], missing: [...pg.missing, ...a.failed, ...res.failed] }, 200, h);
   }
@@ -233,6 +235,8 @@ async function cron(env) {
   await run(env, st, C, { msgs: [...a.msgs, ...p.msgs, ...b.msgs, ...s.msgs, ...d.msgs], ops: [...a.ops, ...b.ops] });
   // 🦁 «Лев матчу»: закрити голосування, якщо минула година, і почати для гри, підсумок якої щойно розіслано
   try { await pollRun(env, { t: "lion" }); } catch (e) { console.log("cron лев матчу:", e.message); }
+  // 🏅 нові досягнення (страховка, якщо сайт не достукався; перший запуск — тихий початковий стан)
+  try { await pollRun(env, { t: "ach" }); } catch (e) { console.log("cron досягнення:", e.message); }
 }
 
 // ---------- налаштування webhook ----------
@@ -314,7 +318,8 @@ function pollMessage(r) {
   const notes = [];
   if (r.data) notes.push(r.dnote);
   if (r.tg && (!r.data || r.note !== r.dnote)) notes.push(r.note);
-  return "Бот: " + notes.filter(Boolean).join("; ");
+  // однакові частини (напр. «лев матчу …» є і в примітці складу, і в примітці опитування) — один раз
+  return "Бот: " + [...new Set(notes.filter(Boolean).join("; ").split("; "))].join("; ");
 }
 
 // ---------- GitHub ----------

@@ -195,7 +195,7 @@ test("лев: дедлайн — кнопки не приймають рівно
   // data.json і tg.json — одним комітом
   const lc = w.commits.slice(c0).find((c) => /лев матчу 13 листопада/.test(c.message));
   assert.deepEqual(lc.files, ["data.json", "tg.json"]);
-  assert.equal(lc.message, "Бот: лев матчу 13 листопада: Гліб");
+  assert.equal(lc.message, "Бот: лев матчу 13 листопада: Гліб; досягнення: Гліб"); // «Перший рик» — тим самим комітом
   // повторний cron і повторне збереження рахунку — нічого нового
   const n2 = w.sent.length;
   await cron();
@@ -217,7 +217,7 @@ test("лев: усі проголосували — закривається о�
   assert.equal(tgState(w).lion, undefined);
   assert.deepEqual(gameOf(w).lion, ["p1", "p4"]);
   assert.equal(gameOf(w).lv, 2);
-  const res = w.sent.slice(n);
+  const res = w.sent.slice(n).filter((m) => !/^🏅/.test(m.text)); // 🏅 «Перший рик» левам — окремо
   assert.equal(res.length, 5);
   assert.ok(res.every((m) => m.text === "🦁 Леви матчу — Аня і Гліб (по 2 голоси)"));
   assert.equal(edits(w).filter((e) => e.text === "Голосування завершено").length, 0, "усі бюлетені використано");
@@ -279,7 +279,8 @@ test("лев: конфлікт запису — крок перераховує�
   const n = w.sent.length;
   await vote(w, "Дана", "Аня");
   assert.deepEqual(gameOf(w).lion, ["p5"]);
-  assert.equal(w.sent.slice(n).length, 5);
+  assert.equal(w.sent.slice(n).filter((m) => !/^🏅/.test(m.text)).length, 5);
+  assert.equal(w.sent.slice(n).filter((m) => /^🏅/.test(m.text)).length, 1, "🏅 леву — один раз, попри конфлікти");
   assert.equal(w.conflicts, 0);
   assert.ok(w.attempts.length > w.commits.length, "були відхилені спроби");
   assert.equal(w.commits.filter((c) => /лев матчу 13/.test(c.message)).length, 1);

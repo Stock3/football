@@ -428,7 +428,8 @@ test("cron: нагадування за розкладом один раз за 
   // нагадування Ані й Борису + подяка-страховка Вові (поповнення внесено, подяки ще не було); другий запуск — нічого
   assert.deepEqual(w.sent.map((m) => m.chat_id).sort(), [101, 102, 103]);
   assert.match(w.sent.find((m) => m.chat_id === 103).text, /Вова, .*зараховано 5 грн, баланс 5 грн\./);
-  assert.deepEqual(w.commits, [{ message: "Бот: подяки за поповнення; нагадування", files: ["tg.json"] }]);
+  // + тихий початковий стан досягнень (перший cron після релізу)
+  assert.deepEqual(w.commits, [{ message: "Бот: подяки за поповнення; нагадування", files: ["tg.json"] }, { message: "Бот: досягнення: початковий стан", files: ["tg.json"] }]);
 });
 test("/setup: ключ, webhook з секретом, команди; /health", async () => {
   const w = mockWorld();
