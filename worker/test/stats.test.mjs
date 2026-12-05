@@ -46,6 +46,7 @@ test("картка: сезон за замовчуванням, усі розд�
     "Сезон 2026",
     "",
     "🏆 1-е за очками · 1-е за %В",
+    "📈 Elo <b>1033</b> (+15) · 3-й",
     "Ігор <b>4</b> · <b>2–1–1</b> · <b>7</b> очок",
     "Перемог <b>50%</b> · +/− <b>+0.5</b>",
     "Відвідуваність <b>100%</b>",
@@ -80,10 +81,11 @@ test("картка: «—» для кольору без ігор; весь ча
   assert.match(stats.card(C0(only), "p1", "2026").text, /<b>Кольори<\/b>  🟡 —  ·  🔵 <b>2–0–0<\/b>/);
   const all = stats.card(C0(), "p1", "all").text.split("\n");
   assert.deepEqual(all.slice(0, 2), ["📊 <b>Аня</b> · #8", "Весь час"]);
-  assert.equal(all[4], "Ігор <b>5</b> · <b>3–1–1</b> · <b>10</b> очок");
+  assert.equal(all[4], "📈 Elo <b>1033</b> · 3-й", "весь час — без зміни");
+  assert.equal(all[5], "Ігор <b>5</b> · <b>3–1–1</b> · <b>10</b> очок");
   assert.ok(all.some((l) => l.startsWith("<b>Форма</b>  🟩🟥⬜🟩🟩")));
   const y25 = stats.card(C0(), "p1", "2025");
-  assert.deepEqual(y25.text.split("\n").slice(0, 5), ["📊 <b>Аня</b> · #8", "Сезон 2025", "", "🏆 1-е за очками · %В — від 3 ігор", "Ігор <b>1</b> · <b>1–0–0</b> · <b>3</b> очки"]);
+  assert.deepEqual(y25.text.split("\n").slice(0, 6), ["📊 <b>Аня</b> · #8", "Сезон 2025", "", "🏆 1-е за очками · %В — від 3 ігор", "📈 Elo <b>1018</b> (+18) · від 3 ігор","Ігор <b>1</b> · <b>1–0–0</b> · <b>3</b> очки"]);
   assert.ok(!y25.text.includes("Суперники"), "суперники — від 3 ігор");
   assert.equal(y25.kb.inline_keyboard[0][0].text, "• 2025");
   assert.match(stats.card(C0(), "p1", "1999").text, /^📊 <b>Аня<\/b> · #8\nСезон 2026/);
@@ -96,7 +98,7 @@ test("картка: гравець без ігор у періоді — «ще 
   const data = fixture(); data.games = data.games.filter((x) => x.date < "2026");
   data.games.push(g("2026-02-06", ["p2"], ["p3"], 1, 0));
   assert.equal(stats.card(C0(data), "p1", "2026").text, [
-    "📊 <b>Аня</b> · #8", "Сезон 2026", "", "У цьому періоді ще не грав", "", "<b>Віхи</b>", "🎯 10-та гра — ще 9", "🎯 10-та перемога — ще 9",
+    "📊 <b>Аня</b> · #8", "Сезон 2026", "", "У цьому періоді ще не грав", "📈 Elo <b>1018</b>", "", "<b>Віхи</b>", "🎯 10-та гра — ще 9", "🎯 10-та перемога — ще 9",
   ].join("\n"));
 });
 
@@ -121,7 +123,7 @@ test("список: «Я» першим, далі лише активні за �
   assert.deepEqual(r.msgs[0].kb, kb);
   assert.deepEqual(core.onMessage(C0(), pm("/stats", 102)).msgs, r.msgs);
   assert.match(core.onMessage(C0(), pm("/stats", 999)).msgs[0].text, /не знаю/);
-  assert.deepEqual(core.mainKb(false).keyboard.at(-1).map((b) => b.text), ["📊 Статистика"]);
+  assert.deepEqual(core.mainKb(false).keyboard.at(-1).map((b) => b.text), ["💰 Баланс", "📊 Статистика"]);
 });
 
 // ---------- webhook з моками: редагування повідомлення, без комітів ----------

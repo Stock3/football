@@ -81,10 +81,56 @@ export const ST = (/*ST*/function(){
   function profile(allGames,id,season,n){
     var all=period(allGames,"all"), games=season==="all"?all:period(allGames,season), car=stats(all).players[id]||null, data=stats(games), s=data.players[id]||null;
     var o={season:season,all:all,games:games,data:data,s:s,car:car,first:first(all,id),ms:car?{g:nextMs(car.g),w:nextMs(car.w)}:null};
+    profileElo(o,allGames,id,season);
     if(!s)return o;
     o.rank=rank(data,id,games.length); o.mates=mates(data,id); o.foes=foes(rivals(id,games)); o.last=last(games,id,n||10);
     return o;
   }
+  /* ---- Elo: нічого не зберігається, усе рахується з ігор ----
+     кожен стартує з 1000; зіграні ігри за (дата, id); сила команди — середнє рейтингів її гравців,
+     анонімні гості (gy/gb) — гравці з середнім рейтингом усіх справжніх гравців цієї гри;
+     E = 1/(1+10^((Rсуп−Rком)/400)), S = 1 / 0.5 / 0; Δ = K·G·(S−E), K=24, G: різниця 0–1 → 1, 2 → 1.5, 3+ → (11+різниця)/8;
+     кожен справжній гравець команди отримує той самий Δ (гостей не відстежуємо) */
+  var ELO0=1000, ELOK=24;
+  function eloG(diff){diff=Math.abs(diff);return diff<=1?1:diff===2?1.5:(11+diff)/8;}
+  function eloExp(r,o){return 1/(1+Math.pow(10,(o-r)/400));}
+  function byDateId(a,b){return a.date<b.date?-1:a.date>b.date?1:String(a.id)<String(b.id)?-1:String(a.id)>String(b.id)?1:0;}
+  /* → {r:{pid:рейтинг}, h:{pid:[{date,gid,rating,delta}]}} (без округлення; показувати Math.round) */
+  function elo(games){
+    var list=(games||[]).filter(played).sort(byDateId), R={}, H={};
+    function cur(id){return R[id]!=null?R[id]:ELO0;}
+    list.forEach(function(g){
+      var y=g.y||[], b=(g.b||[]).filter(function(id){return y.indexOf(id)<0;}), all=y.concat(b);
+      if(!all.length)return;
+      var avg=all.reduce(function(s,id){return s+cur(id);},0)/all.length;
+      function team(ids,n){var c=ids.length+n;return c?(ids.reduce(function(s,id){return s+cur(id);},0)+n*avg)/c:avg;}
+      var ty=team(y,+g.gy||0), tb=team(b,+g.gb||0), sy=+g.sy, sb=+g.sb, S=sy>sb?1:sy<sb?0:0.5, G=eloG(sy-sb);
+      var dy=ELOK*G*(S-eloExp(ty,tb)), db=ELOK*G*((1-S)-eloExp(tb,ty));
+      [[y,dy],[b,db]].forEach(function(t){t[0].forEach(function(id){
+        var r=cur(id)+t[1]; R[id]=r; (H[id]||(H[id]=[])).push({date:g.date,gid:g.id,rating:r,delta:t[1]});
+      });});
+    });
+    return {r:R,h:H};
+  }
+  function eloCur(E,id){return E.r[id]!=null?E.r[id]:ELO0;}
+  /* рейтинг на кінець дня date (ігри цього дня враховано) */
+  function eloAt(E,id,date){var h=E.h[id]||[], r=ELO0;for(var i=0;i<h.length&&h[i].date<=date;i++)r=h[i].rating;return r;}
+  /* за період: r — рейтинг на кінець періоду, d — зміна (r − рейтинг перед першою грою періоду), n — ігор; null — не грав */
+  function eloOf(E,id,season){
+    var h=(E.h[id]||[]).filter(function(x){return inSeason(x,season);});
+    if(!h.length)return null;
+    var a=h[0], z=h[h.length-1];
+    return {r:z.rating,d:z.rating-(a.rating-a.delta),n:h.length};
+  }
+  /* місце за рейтингом на кінець періоду серед тих, хто зіграв у періоді ≥ mg ігор (rk null — замало ігор) */
+  function eloRank(E,season,id,mg){
+    var me=eloOf(E,id,season), el=Object.keys(E.h).map(function(k){return eloOf(E,k,season);}).filter(function(x){return x&&x.n>=mg;});
+    return {rk:me&&me.n>=mg?1+el.filter(function(x){return x.r>me.r;}).length:null,of:el.length,mg:mg};
+  }
+  function profileElo(o,allGames,id,season){
+    var E=elo(allGames); o.elo={cur:eloCur(E,id),p:eloOf(E,id,season),rank:eloRank(E,season,id,minGames(o.games.length)),played:!!E.h[id]};
+  }
   return {MS:MS,played:played,onTeam:onTeam,sorted:sorted,res:res,pts:pts,minGames:minGames,nextMs:nextMs,years:years,defSeason:defSeason,inSeason:inSeason,period:period,
-    stats:stats,rank:rank,mates:mates,rivals:rivals,foes:foes,last:last,first:first,profile:profile};
+    stats:stats,rank:rank,mates:mates,rivals:rivals,foes:foes,last:last,first:first,profile:profile,
+    ELO0:ELO0,ELOK:ELOK,eloG:eloG,eloExp:eloExp,elo:elo,eloCur:eloCur,eloAt:eloAt,eloOf:eloOf,eloRank:eloRank};
 }/*/ST*/)();

@@ -69,6 +69,27 @@ button{cursor:pointer}
 .facts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px 20px;color:var(--muted);font-size:13px;border-top:1px solid var(--line);padding-top:10px}
 .facts b{color:var(--ink);font-weight:600}
 
+/* графік сезону: накопичені перемоги/голи кольорів */
+.chart .ch-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.chart .ch-leg{display:flex;gap:14px;font-size:13px;color:var(--muted)}
+.chart .ch-leg span{display:inline-flex;align-items:center;gap:6px}
+.chart .ch-leg i{display:inline-block;width:14px;height:2px;border-radius:2px}
+.chart .ch-plot{position:relative;min-height:190px}
+.chart svg{display:block;width:100%;height:auto;touch-action:pan-y;overflow:visible}
+.chart .grid{stroke:var(--line);stroke-width:1}
+.chart .ax{fill:var(--muted);font-size:11px;font-family:var(--f-body)}
+.chart .lv{fill:var(--ink);font-size:12px;font-weight:600;font-family:var(--f-body)}
+.chart .ring{stroke:var(--surface);stroke-width:5;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.chart .ln{stroke-width:2;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.chart .ly{stroke:var(--yel)} .chart .lb{stroke:var(--blu)}
+.chart .dy{fill:var(--yel)} .chart .db{fill:var(--blu)}
+.chart .dot{stroke:var(--surface);stroke-width:2}
+.chart .xl{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3}
+.chart .hit{fill:transparent;cursor:crosshair}
+.ch-tip{position:absolute;top:0;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font-size:12px;line-height:1.35;white-space:nowrap;pointer-events:none;box-shadow:0 4px 14px rgba(0,0,0,.12);z-index:2}
+.ch-tip b{font-weight:600}
+.ch-tip .sw{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:baseline}
+
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 12px;font-size:13px;font-weight:500}
@@ -96,6 +117,7 @@ th:first-child,td:first-child{padding-left:16px;text-align:left;color:var(--mute
 th:nth-child(2),td:nth-child(2){text-align:left}
 th:last-child,td:last-child{padding-right:16px}
 td.name{font-weight:600;position:sticky;left:0}
+td small{font-size:12px;color:var(--muted)} td small.pos{color:var(--win)} td small.neg{color:var(--loss)}
 tr.p{cursor:pointer}
 tr.p:hover td{background:var(--sunk)}
 tr.low td{color:var(--muted)}
@@ -644,12 +666,58 @@ var ST = (/*ST*/function(){
   function profile(allGames,id,season,n){
     var all=period(allGames,"all"), games=season==="all"?all:period(allGames,season), car=stats(all).players[id]||null, data=stats(games), s=data.players[id]||null;
     var o={season:season,all:all,games:games,data:data,s:s,car:car,first:first(all,id),ms:car?{g:nextMs(car.g),w:nextMs(car.w)}:null};
+    profileElo(o,allGames,id,season);
     if(!s)return o;
     o.rank=rank(data,id,games.length); o.mates=mates(data,id); o.foes=foes(rivals(id,games)); o.last=last(games,id,n||10);
     return o;
   }
+  /* ---- Elo: нічого не зберігається, усе рахується з ігор ----
+     кожен стартує з 1000; зіграні ігри за (дата, id); сила команди — середнє рейтингів її гравців,
+     анонімні гості (gy/gb) — гравці з середнім рейтингом усіх справжніх гравців цієї гри;
+     E = 1/(1+10^((Rсуп−Rком)/400)), S = 1 / 0.5 / 0; Δ = K·G·(S−E), K=24, G: різниця 0–1 → 1, 2 → 1.5, 3+ → (11+різниця)/8;
+     кожен справжній гравець команди отримує той самий Δ (гостей не відстежуємо) */
+  var ELO0=1000, ELOK=24;
+  function eloG(diff){diff=Math.abs(diff);return diff<=1?1:diff===2?1.5:(11+diff)/8;}
+  function eloExp(r,o){return 1/(1+Math.pow(10,(o-r)/400));}
+  function byDateId(a,b){return a.date<b.date?-1:a.date>b.date?1:String(a.id)<String(b.id)?-1:String(a.id)>String(b.id)?1:0;}
+  /* → {r:{pid:рейтинг}, h:{pid:[{date,gid,rating,delta}]}} (без округлення; показувати Math.round) */
+  function elo(games){
+    var list=(games||[]).filter(played).sort(byDateId), R={}, H={};
+    function cur(id){return R[id]!=null?R[id]:ELO0;}
+    list.forEach(function(g){
+      var y=g.y||[], b=(g.b||[]).filter(function(id){return y.indexOf(id)<0;}), all=y.concat(b);
+      if(!all.length)return;
+      var avg=all.reduce(function(s,id){return s+cur(id);},0)/all.length;
+      function team(ids,n){var c=ids.length+n;return c?(ids.reduce(function(s,id){return s+cur(id);},0)+n*avg)/c:avg;}
+      var ty=team(y,+g.gy||0), tb=team(b,+g.gb||0), sy=+g.sy, sb=+g.sb, S=sy>sb?1:sy<sb?0:0.5, G=eloG(sy-sb);
+      var dy=ELOK*G*(S-eloExp(ty,tb)), db=ELOK*G*((1-S)-eloExp(tb,ty));
+      [[y,dy],[b,db]].forEach(function(t){t[0].forEach(function(id){
+        var r=cur(id)+t[1]; R[id]=r; (H[id]||(H[id]=[])).push({date:g.date,gid:g.id,rating:r,delta:t[1]});
+      });});
+    });
+    return {r:R,h:H};
+  }
+  function eloCur(E,id){return E.r[id]!=null?E.r[id]:ELO0;}
+  /* рейтинг на кінець дня date (ігри цього дня враховано) */
+  function eloAt(E,id,date){var h=E.h[id]||[], r=ELO0;for(var i=0;i<h.length&&h[i].date<=date;i++)r=h[i].rating;return r;}
+  /* за період: r — рейтинг на кінець періоду, d — зміна (r − рейтинг перед першою грою періоду), n — ігор; null — не грав */
+  function eloOf(E,id,season){
+    var h=(E.h[id]||[]).filter(function(x){return inSeason(x,season);});
+    if(!h.length)return null;
+    var a=h[0], z=h[h.length-1];
+    return {r:z.rating,d:z.rating-(a.rating-a.delta),n:h.length};
+  }
+  /* місце за рейтингом на кінець періоду серед тих, хто зіграв у періоді ≥ mg ігор (rk null — замало ігор) */
+  function eloRank(E,season,id,mg){
+    var me=eloOf(E,id,season), el=Object.keys(E.h).map(function(k){return eloOf(E,k,season);}).filter(function(x){return x&&x.n>=mg;});
+    return {rk:me&&me.n>=mg?1+el.filter(function(x){return x.r>me.r;}).length:null,of:el.length,mg:mg};
+  }
+  function profileElo(o,allGames,id,season){
+    var E=elo(allGames); o.elo={cur:eloCur(E,id),p:eloOf(E,id,season),rank:eloRank(E,season,id,minGames(o.games.length)),played:!!E.h[id]};
+  }
   return {MS:MS,played:played,onTeam:onTeam,sorted:sorted,res:res,pts:pts,minGames:minGames,nextMs:nextMs,years:years,defSeason:defSeason,inSeason:inSeason,period:period,
-    stats:stats,rank:rank,mates:mates,rivals:rivals,foes:foes,last:last,first:first,profile:profile};
+    stats:stats,rank:rank,mates:mates,rivals:rivals,foes:foes,last:last,first:first,profile:profile,
+    ELO0:ELO0,ELOK:ELOK,eloG:eloG,eloExp:eloExp,elo:elo,eloCur:eloCur,eloAt:eloAt,eloOf:eloOf,eloRank:eloRank};
 }/*/ST*/)();
 var WXS ={key:"",at:0,data:null,err:false,loading:false,upd:""};
 var TG = {chats:{}};
@@ -747,6 +815,9 @@ function sortedGames(list){return list.slice().sort(function(a,b){return a.date<
 function fmtDate(d){var p=d.split("-");return {day:+p[2],mon:MON[+p[1]-1],year:p[0]};}
 function pctS(x){return Math.round(x*100)+"%";}
 function sgn(x){var v=Math.round(x*10)/10;return (v>0?"+":"")+v.toFixed(1);}
+/* Elo: зміна цілим числом зі знаком (−0 → 0) */
+function eloD(x){var v=Math.round(x);return v>0?"+"+v:v<0?"−"+(-v):"0";}
+function eloCls(x){var v=Math.round(x);return v>0?"pos":v<0?"neg":"";}
 var minGames=ST.minGames;
 function plural(n,f){var a=n%10,b=n%100;return f[a===1&&b!==11?0:a>=2&&a<=4&&(b<10||b>=20)?1:2];}
 function posName(k){for(var i=0;i<POS.length;i++)if(POS[i][0]===k)return POS[i][1];return "";}
@@ -844,6 +915,68 @@ function board(games){
     '<span>Остання гра: <b class="num">'+lastTxt+'</b></span>'+nextLine()+bdayLine()+'</div>'+
   '</section>';
 }
+/* ---- графік сезону під табло: накопичені перемоги (ui.chart "w") або голи ("g") жовтих і синіх по іграх періоду ---- */
+var CH=null; /* останній намальований графік: {W,n,L,R,T,B,H,X[],Yy[],Yb[],pts[],games} — для підказки */
+function chartData(games,mode){var y=0,b=0;return games.map(function(g){var a=+g.sy,c=+g.sb;if(mode==="g"){y+=a;b+=c;}else if(a>c)y++;else if(c>a)b++;return {g:g,y:y,b:b};});}
+function niceStep(x){if(x<=1)return 1;var p=Math.pow(10,Math.floor(Math.log(x)/Math.LN10)),f=x/p;return (f<=1?1:f<=2?2:f<=5?5:10)*p;}
+function chartSvg(games,W){
+  var pts=chartData(games,ui.chart), n=pts.length, H=190, L=30, R=40, T=12, B=24, z=pts[n-1];
+  var step=niceStep(Math.max(z.y,z.b,1)/4), top=Math.max(step,Math.ceil(Math.max(z.y,z.b)/step)*step);
+  function X(i){return L+i*(W-L-R)/(n-1);} function Y(v){return T+(H-T-B)*(1-v/top);}
+  var h='<svg viewBox="0 0 '+W+' '+H+'" width="'+W+'" height="'+H+'" role="img" aria-label="'+(ui.chart==="g"?"Голи":"Перемоги")+' наростаючим підсумком: жовті '+z.y+', сині '+z.b+'">';
+  for(var v=0;v<=top;v+=step)h+='<line class="grid" x1="'+L+'" x2="'+(W-R)+'" y1="'+Y(v)+'" y2="'+Y(v)+'"/><text class="ax" x="'+(L-6)+'" y="'+(Y(v)+4)+'" text-anchor="end">'+v+'</text>';
+  function dl(d){var f=fmtDate(d);return f.day+" "+f.mon+(ui.season==="all"||curSeason()==="all"?" "+f.year.slice(2):"");}
+  h+='<text class="ax" x="'+L+'" y="'+(H-6)+'">'+dl(games[0].date)+'</text><text class="ax" x="'+(W-R)+'" y="'+(H-6)+'" text-anchor="end">'+dl(games[n-1].date)+'</text>';
+  var Xs=[],Yy=[],Yb=[]; pts.forEach(function(p,i){Xs.push(X(i));Yy.push(Y(p.y));Yb.push(Y(p.b));});
+  function path(ys){return ys.map(function(y,i){return (i?"L":"M")+Xs[i].toFixed(1)+","+y.toFixed(1);}).join("");}
+  /* лідер малюється зверху; кожна лінія з кільцем кольору фону */
+  var order=z.y>=z.b?[["b",Yb],["y",Yy]]:[["y",Yy],["b",Yb]];
+  order.forEach(function(o){var d=path(o[1]);h+='<path class="ring" d="'+d+'"/><path class="ln l'+o[0]+'" d="'+d+'"/>';});
+  /* значення на кінці ліній: розсунути, якщо ближче 14px */
+  var ey=Yy[n-1], eb=Yb[n-1], ly=ey, lb=eb;
+  if(Math.abs(ly-lb)<14){var mid=(ly+lb)/2, up=z.y>=z.b; ly=mid+(up?-7:7); lb=mid+(up?7:-7);}
+  h+='<circle class="dot dy" cx="'+Xs[n-1]+'" cy="'+ey+'" r="4"/><circle class="dot db" cx="'+Xs[n-1]+'" cy="'+eb+'" r="4"/>';
+  h+='<text class="lv" x="'+(Xs[n-1]+9)+'" y="'+(ly+4)+'">'+z.y+'</text><text class="lv" x="'+(Xs[n-1]+9)+'" y="'+(lb+4)+'">'+z.b+'</text>';
+  h+='<g class="ch-x" style="display:none"><line class="xl" y1="'+T+'" y2="'+(H-B)+'"/><circle class="dot dy" r="5"/><circle class="dot db" r="5"/></g>';
+  h+='<rect class="hit" x="'+(L-10)+'" y="0" width="'+(W-L-R+20)+'" height="'+H+'"/></svg><div class="ch-tip" hidden></div>';
+  CH={W:W,n:n,L:L,R:R,X:Xs,Yy:Yy,Yb:Yb,pts:pts,games:games};
+  return h;
+}
+function chartBlock(games){
+  if(games.length<2){CH=null;return "";}
+  if(ui.chart!=="g")ui.chart="w";
+  var W=Math.max(260,Math.min(980,window.innerWidth||980)-66);
+  function b(k,t){return '<button class="chip" data-chart="'+k+'" aria-pressed="'+(ui.chart===k)+'">'+t+'</button>';}
+  return '<section class="panel pad stack chart" aria-label="Хід сезону"><div class="ch-head"><h2 class="h">Хід '+(curSeason()==="all"?"усіх ігор":"сезону")+'</h2>'+
+    '<div class="chips" role="group" aria-label="Що показати">'+b("w","Перемоги")+b("g","Голи")+'</div></div>'+
+    '<div class="ch-leg"><span><i style="background:var(--yel)"></i>Жовті</span><span><i style="background:var(--blu)"></i>Сині</span></div>'+
+    '<div class="ch-plot">'+chartSvg(games,W)+'</div></section>';
+}
+/* після render і при зміні ширини: перемалювати під справжню ширину контейнера (текст не масштабується) */
+function fitChart(){
+  var box=document.querySelector(".chart .ch-plot"); if(!box||!CH)return;
+  var w=Math.round(box.clientWidth); if(w>=200&&Math.abs(w-CH.W)>1)box.innerHTML=chartSvg(CH.games,w);
+}
+function chartShow(i){
+  var box=document.querySelector(".chart .ch-plot"); if(!box||!CH)return;
+  var g=box.querySelector(".ch-x"), tip=box.querySelector(".ch-tip"), p=CH.pts[i], x=CH.X[i];
+  g.style.display=""; var ln=g.querySelector("line"); ln.setAttribute("x1",x); ln.setAttribute("x2",x);
+  var cs=g.querySelectorAll("circle"); cs[0].setAttribute("cx",x); cs[0].setAttribute("cy",CH.Yy[i]); cs[1].setAttribute("cx",x); cs[1].setAttribute("cy",CH.Yb[i]);
+  var f=fmtDate(p.g.date), u=ui.chart==="g"?"голів":"перемог";
+  tip.innerHTML='<b>'+f.day+' '+f.mon+' '+f.year+'</b> · <b class="num">'+esc(p.g.sy)+':'+esc(p.g.sb)+'</b><br>'+
+    '<span class="sw" style="background:var(--yel)"></span>Жовті <b class="num">'+p.y+'</b> · <span class="sw" style="background:var(--blu)"></span>Сині <b class="num">'+p.b+'</b> '+u;
+  tip.hidden=false;
+  /* збоку від перехрестя (у лівій половині — праворуч, у правій — ліворуч), щоб не закривати точки */
+  var bw=box.clientWidth, px=x*bw/CH.W, tw=tip.offsetWidth, left=px<bw/2?px+12:px-12-tw;
+  tip.style.left=Math.max(0,Math.min(bw-tw,left))+"px";
+}
+function chartHide(){var box=document.querySelector(".chart .ch-plot"); if(!box)return; var g=box.querySelector(".ch-x"), tip=box.querySelector(".ch-tip"); if(g)g.style.display="none"; if(tip)tip.hidden=true;}
+function chartAt(e){
+  var svg=e.target.closest&&e.target.closest(".chart svg"); if(!svg||!CH)return false;
+  var rc=svg.getBoundingClientRect(), x=(e.clientX-rc.left)*CH.W/rc.width;
+  var i=Math.round((x-CH.L)/(CH.W-CH.L-CH.R)*(CH.n-1)); chartShow(Math.max(0,Math.min(CH.n-1,i))); return true;
+}
+
 /* найближча запланована гра; якщо її немає — найближча пʼятниця (у пʼятницю до часу гри — сьогодні) */
 var WDS=["нд","пн","вт","ср","чт","пт","сб"];
 function nextLine(){
@@ -865,12 +998,13 @@ function bdayLine(){
 
 function ratingView(games){
   if(!games.length)return '<div class="panel"><p class="empty">У цьому сезоні ще немає зіграних матчів.</p></div>';
-  var data=stats(games), st=data.players, k=ui.sort.k, d=ui.sort.d;
+  var data=stats(games), st=data.players, k=ui.sort.k, d=ui.sort.d, season=curSeason(), E=ST.elo(S.games);
   var minG=minGames(games.length);
   var rows=Object.keys(st).map(function(id){return st[id];});
+  rows.forEach(function(p){p.el=ST.eloOf(E,p.id,season)||{r:ST.eloCur(E,p.id),d:0};p.elo=p.el.r;});
   var val=function(p){return k==="name"?pname(p.id):k==="pts"?p.w*3+p.d:p[k];};
   rows.sort(function(a,b){var x=val(a),y=val(b); if(typeof x==="string")return d*x.localeCompare(y,"uk"); return d*(x-y)||(b.g-a.g);});
-  var gated=(k==="pct"||k==="gd");
+  var gated=(k==="pct"||k==="gd"||k==="elo");
   var main=gated?rows.filter(function(p){return p.g>=minG;}):rows, low=gated?rows.filter(function(p){return p.g<minG;}):[];
   function th(key,label,title){return '<th class="'+(k===key?"on":"")+'"><button data-sort="'+key+'" title="'+title+'">'+label+(k===key?(d<0?" ↓":" ↑"):"")+'</button></th>';}
   function row(p,i,isLow){
@@ -878,13 +1012,15 @@ function ratingView(games){
     var h='<tr class="p'+(isLow?" low":"")+'" data-open="'+p.id+'" tabindex="0" aria-expanded="'+(ui.open===p.id)+'"><td>'+(isLow?"·":i+1)+'</td><td class="name">'+esc(pname(p.id))+'</td>'+
       '<td>'+p.g+'</td><td>'+p.w+'–'+p.d+'–'+p.l+'</td><td>'+(p.w*3+p.d)+'</td>'+
       '<td><span class="pct"><i><s style="width:'+(p.pct*100)+'%"></s></i>'+pctS(p.pct)+'</span></td>'+
-      '<td class="'+(p.gd>0.05?"pos":p.gd<-0.05?"neg":"")+'">'+sgn(p.gd)+'</td><td><span class="form">'+form+'</span></td><td>'+pctS(p.att)+'</td></tr>';
-    if(ui.open===p.id)h+='<tr class="det"><td colspan="9">'+detail(p,data,games)+'<p style="margin:12px 0 0"><a class="more" href="#'+esc(p.id)+'">Повний профіль →</a></p></td></tr>';
+      '<td class="'+(p.gd>0.05?"pos":p.gd<-0.05?"neg":"")+'">'+sgn(p.gd)+'</td>'+
+      '<td>'+Math.round(p.el.r)+(season!=="all"?' <small class="'+eloCls(p.el.d)+'">· '+eloD(p.el.d)+'</small>':'')+'</td>'+
+      '<td><span class="form">'+form+'</span></td><td>'+pctS(p.att)+'</td></tr>';
+    if(ui.open===p.id)h+='<tr class="det"><td colspan="10">'+detail(p,data,games)+'<p style="margin:12px 0 0"><a class="more" href="#'+esc(p.id)+'">Повний профіль →</a></p></td></tr>';
     return h;
   }
   var body=main.map(function(p,i){return row(p,i,false);}).join("");
-  if(low.length)body+='<tr class="sep"><td colspan="9">Менше '+minG+' ігор: у рейтингу % не враховуються</td></tr>'+low.map(function(p,i){return row(p,i,true);}).join("");
-  return '<div class="panel"><div class="tbl-wrap"><table><thead><tr><th>#</th>'+th("name","Гравець","За імʼям")+th("g","І","Ігор")+'<th title="Перемоги–нічиї–поразки">В–Н–П</th>'+th("pts","Оч","3 за перемогу, 1 за нічию")+th("pct","%В","Відсоток перемог")+th("gd","+/−","Різниця мʼячів команди за гру")+'<th>Форма</th>'+th("att","Відв.","Відвідуваність сезону")+'</tr></thead><tbody>'+body+'</tbody></table></div></div>'+
+  if(low.length)body+='<tr class="sep"><td colspan="10">Менше '+minG+' ігор: у рейтингу за %, +/− і Elo не враховуються</td></tr>'+low.map(function(p,i){return row(p,i,true);}).join("");
+  return '<div class="panel"><div class="tbl-wrap"><table><thead><tr><th>#</th>'+th("name","Гравець","За імʼям")+th("g","І","Ігор")+'<th title="Перемоги–нічиї–поразки">В–Н–П</th>'+th("pts","Оч","3 за перемогу, 1 за нічию")+th("pct","%В","Відсоток перемог")+th("gd","+/−","Різниця мʼячів команди за гру")+th("elo","Elo",season==="all"?"Рейтинг Elo (усі стартують з 1000)":"Рейтинг Elo на кінець сезону · зміна за сезон")+'<th>Форма</th>'+th("att","Відв.","Відвідуваність сезону")+'</tr></thead><tbody>'+body+'</tbody></table></div></div>'+
     pairsView(data);
 }
 
@@ -1017,14 +1153,19 @@ function announceGame(kind,gid){
 }
 
 /* generator */
+/* сила гравця — поточний Elo (новачок — 1000) */
 function strengths(){
-  var st=stats(S.games.filter(played)).players, m={};
-  S.players.forEach(function(p){var s=st[p.id]; m[p.id]=s?((s.w+0.5*s.d+2.5)/(s.g+5)+0.02*((s.gf-s.ga)/(s.g+5))):0.5;});
+  var E=ST.elo(S.games), m={};
+  S.players.forEach(function(p){m[p.id]=ST.eloCur(E,p.id);});
   return m;
 }
+/* штраф за нерівний розподіл гостей (різниця > 1), в одиницях Elo */
+var GUEST_PEN=25;
 function generate(){
   var str=strengths(), units=ui.gen.sel.map(function(id){return {id:id,s:str[id]};});
-  for(var i=0;i<ui.gen.guests;i++)units.push({guest:true,s:0.45});
+  /* гість — як у розрахунку Elo: середній рейтинг справжніх гравців гри */
+  var gs=units.length?units.reduce(function(a,u){return a+u.s;},0)/units.length:ST.ELO0;
+  for(var i=0;i<ui.gen.guests;i++)units.push({guest:true,s:gs});
   var n=units.length; if(n<2){ui.gen.res=null;return;}
   var half=Math.floor(n/2), out=[];
   (function rec(start,pick){
@@ -1034,7 +1175,7 @@ function generate(){
       var A=[],B=[];units.forEach(function(u,i){(inA[i]?A:B).push(u);});
       var avg=function(t){return t.reduce(function(s,u){return s+u.s;},0)/t.length;};
       var gA=A.filter(function(u){return u.guest;}).length,gB=B.length-B.filter(function(u){return !u.guest;}).length;
-      out.push({A:A,B:B,cost:Math.abs(avg(A)-avg(B))+(Math.abs(gA-gB)>1?0.05:0),sa:avg(A),sb:avg(B)}); return;
+      out.push({A:A,B:B,cost:Math.abs(avg(A)-avg(B))+(Math.abs(gA-gB)>1?GUEST_PEN:0),sa:avg(A),sb:avg(B)}); return;
     }
     for(var i=start;i<n;i++){pick.push(i);rec(i+1,pick);pick.pop();}
   })(0,[]);
@@ -1049,12 +1190,12 @@ function genView(){
   var res="";
   if(r){
     var li=function(t){return t.map(function(u){return '<li>'+(u.guest?"Гість":esc(pname(u.id)))+'</li>';}).join("");};
-    res='<div class="split"><div class="tcard y"><h3><span>Жовті</span><span class="num">'+Math.round(r.sa*100)+'</span></h3><ul>'+li(r.A)+'</ul></div>'+
-        '<div class="tcard b"><h3><span>Сині</span><span class="num">'+Math.round(r.sb*100)+'</span></h3><ul>'+li(r.B)+'</ul></div></div>'+
-        '<p class="note">Число біля команди показує силу: середній відсоток перемог гравців за всі ігри, зважений на кількість ігор. Варіант '+(ui.gen.pick+1)+' з '+ui.gen.res.length+'.</p>'+
+    res='<div class="split"><div class="tcard y"><h3><span>Жовті</span><span class="num">Elo '+Math.round(r.sa)+'</span></h3><ul>'+li(r.A)+'</ul></div>'+
+        '<div class="tcard b"><h3><span>Сині</span><span class="num">Elo '+Math.round(r.sb)+'</span></h3><ul>'+li(r.B)+'</ul></div></div>'+
+        '<p class="note">Число біля команди — середній рейтинг Elo її гравців (гість рахується як середній рейтинг усіх, хто прийшов). Різниця: '+Math.round(Math.abs(r.sa-r.sb))+'. Варіант '+(ui.gen.pick+1)+' з '+ui.gen.res.length+'.</p>'+
         '<div class="row"><button class="btn ghost small" data-act="gen-next">Інший варіант</button>'+(editor?'<button class="btn small" data-act="gen-record">Записати як гру</button>':'')+'</div>';
   }
-  return '<div class="panel pad stack"><div><h2 class="h">Хто прийшов</h2><p class="sub">Відмітьте гравців, і генератор поділить їх на дві рівні команди за статистикою</p></div>'+
+  return '<div class="panel pad stack"><div><h2 class="h">Хто прийшов</h2><p class="sub">Відмітьте гравців, і генератор поділить їх на дві рівні команди за рейтингом Elo</p></div>'+
     (gg?'<p class="note">Склад із гри '+esc(dmon(gg.date))+'.'+(editor?' «Записати як гру» оновить саме її.':'')+'</p>':'')+
     '<div class="pick">'+picks+'</div>'+
     '<div class="row"><span class="switch">Випадкові гості <span class="stepper"><button data-act="g-minus" aria-label="Менше гостей">−</button><span class="num">'+ui.gen.guests+'</span><button data-act="g-plus" aria-label="Більше гостей">+</button></span></span>'+
@@ -1135,14 +1276,14 @@ function profileView(id){
     '<div class="mate"><span>Зараз</span><span>'+car.g+' '+plural(car.g,["гра","гри","ігор"])+' · '+car.w+' '+plural(car.w,["перемога","перемоги","перемог"])+'</span></div>'+
     ms(car.g,["та гра"])+ms(car.w,["та перемога"]):'<div class="note">Ще не грав</div>')+'</div>';
 
-  if(!s)return head+'<div class="panel pad stack"><h2 class="h">'+sl+'</h2><p class="note">У цьому періоді ще не грав.</p><div class="det-grid">'+miles+'</div></div>';
+  if(!s)return head+'<div class="panel pad stack"><h2 class="h">'+sl+'</h2><p class="note">У цьому періоді ще не грав.</p>'+(P.elo.played?'<div class="tiles">'+eloTiles(P)+'</div>':'')+'<div class="det-grid">'+miles+'</div></div>';
 
   /* плитки */
   var R=P.rank, rk=R.rk, rp=R.rp, mg=R.mg;
   function tile(l,v,sm){return '<div class="tile"><span class="tl">'+l+'</span><b class="num">'+v+'</b>'+(sm?' <small>'+sm+'</small>':'')+'</div>';}
   var tiles='<div class="tiles">'+tile("Ігор",s.g)+tile("В–Н–П",s.w+"–"+s.d+"–"+s.l)+tile("Очки",ST.pts(s))+tile("%В",pctS(s.pct))+
     tile("+/− за гру",'<span class="'+(s.gd>0.05?"pos":s.gd<-0.05?"neg":"")+'">'+sgn(s.gd)+'</span>')+tile("Відвідув.",pctS(s.att))+
-    tile("Місце, очки",rk,"з "+R.of)+tile("Місце, %В",rp||"—",rp?"з "+R.el:"від "+mg+" ігор")+'</div>';
+    tile("Місце, очки",rk,"з "+R.of)+tile("Місце, %В",rp||"—",rp?"з "+R.el:"від "+mg+" ігор")+eloTiles(P)+'</div>';
 
   /* кольори, суперники */
   function tl(lbl,c,t){return '<div class="mate"><span><span class="dotc '+c+'"></span>'+lbl+'</span><span>'+(t.g?t.g+' · '+t.w+'–'+t.d+'–'+t.l+' · '+pctS(t.w/t.g):'—')+'</span></div>';}
@@ -1160,6 +1301,18 @@ function profileView(id){
   return head+'<div class="panel pad stack"><div><h2 class="h">'+sl+'</h2><p class="sub">Сезон перемикається чипами вгорі</p></div>'+tiles+
     detail(s,data,games)+'<div class="det-grid">'+colors+riv+miles+'</div>'+
     '<div><h4 class="sub" style="margin:0 0 4px;text-transform:uppercase;letter-spacing:.08em;font-size:11px;font-weight:600">Останні матчі</h4>'+last+'</div></div>';
+}
+
+/* плитки Elo профілю: поточний рейтинг, зміна за період (і рейтинг на його кінець, якщо період не останній), місце за Elo */
+function eloTiles(P){
+  function tile(l,v,sm){return '<div class="tile"><span class="tl">'+l+'</span><b class="num">'+v+'</b>'+(sm?' <small>'+sm+'</small>':'')+'</div>';}
+  var e=P.elo, p=e.p, rk=e.rank, h=tile("Elo зараз",Math.round(e.cur));
+  if(p){
+    var end=Math.round(p.r)!==Math.round(e.cur)?"на кінець "+Math.round(p.r):P.season==="all"?"від 1000":"";
+    h+=tile(P.season==="all"?"Elo, весь час":"Elo, сезон",'<span class="'+eloCls(p.d)+'">'+eloD(p.d)+'</span>',end);
+    h+=tile("Місце, Elo",rk.rk||"—",rk.rk?"з "+rk.of:"від "+rk.mg+" ігор");
+  }
+  return h;
 }
 
 /* profile edit (редактор) */
@@ -1516,10 +1669,11 @@ function render(){
   app.innerHTML='<div class="wrap">'+
     (SET().testMode?'<div class="testbar" role="status">Режим тесту увімкнено</div>':'')+
     '<header class="top"><h1 class="brand"><span class="dot" aria-hidden="true"></span>Пʼятниця 5×5</h1>'+(editor?'<button class="btn" data-act="new-game">+ Гра</button>':'')+'</header>'+
-    (prof||["gen","players","bal","settings"].indexOf(ui.tab)>=0?"":board(games)+wxBlock())+
+    (prof||["gen","players","bal","settings"].indexOf(ui.tab)>=0?"":board(games)+chartBlock(games)+wxBlock())+
     (prof||["gen","players","bal","settings"].indexOf(ui.tab)<0?'<div class="row"><div class="chips" role="group" aria-label="Сезон">'+seasons+'</div></div>':"")+
     '<nav class="tabs" role="tablist">'+tabs.map(function(t){return '<button class="tab" role="tab" data-tab="'+t[0]+'" aria-selected="'+(curTab===t[0])+'">'+t[1]+'</button>';}).join("")+'</nav>'+
     body+foot()+'</div>'+formView()+loginView()+peditView();
+  fitChart();
 }
 function foot(){
   return '<footer class="foot"><span>Дані: data.json у репозиторії</span>'+
@@ -1535,6 +1689,7 @@ app.addEventListener("click",function(e){
   var t=e.target.closest("button,[data-open],[data-act]"); if(!t)return;
   var ds=t.dataset;
   if(ds.season){ui.season=ds.season;ui.open=null;render();return;}
+  if(ds.chart){ui.chart=ds.chart;render();return;}
   if(ds.tab){if(ui.tab==="settings")readSets(); ui.tab=ds.tab;ui.manage=false;ui.preview=null;ui.previewG=null;clearHash();render();window.scrollTo(0,0);return;}
   if(ds.remind){remindNow(ds.remind);return;}
   if(ds.unlink){unlinkBot(ds.unlink);return;}
@@ -1596,6 +1751,11 @@ app.addEventListener("click",function(e){
       save(function(){var orig=pmap();return {v:S.v,games:S.games,players:plist.map(function(p,i){var o=orig[p.id]||{},n={};Object.keys(o).forEach(function(k){n[k]=o[k];});n.id=p.id;n.name=p.name.trim();n.active=p.active;n.prio=i+1;return n;})};},"Склад збережено","Оновлено склад гравців"); break;
   }
 });
+/* підказка графіка: наведення мишею, дотик/протягування пальцем */
+app.addEventListener("pointermove",function(e){chartAt(e);});
+app.addEventListener("pointerdown",function(e){if(!chartAt(e))chartHide();});
+app.addEventListener("pointerout",function(e){var svg=e.target.closest&&e.target.closest(".chart svg");if(svg&&e.pointerType==="mouse"&&!(e.relatedTarget&&svg.contains(e.relatedTarget)))chartHide();});
+var fitT=null; window.addEventListener("resize",function(){clearTimeout(fitT);fitT=setTimeout(fitChart,120);});
 app.addEventListener("keydown",function(e){
   if((e.key==="Enter"||e.key===" ")&&e.target.dataset&&e.target.dataset.open){e.preventDefault();e.target.click();}
   if(e.key==="Escape"&&(ui.form||ui.login||ui.pedit)){ui.form=null;ui.login=null;ui.pedit=null;render();}

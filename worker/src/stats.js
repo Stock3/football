@@ -16,6 +16,17 @@ const pctS = (x) => Math.round(x * 100) + "%";
 const sgn = (x) => { const v = Math.round(x * 10) / 10; return (v > 0 ? "+" : "") + v.toFixed(1); };
 // місце (середній рід): 1-е, 2-е, 3-є, 23-є, 13-е
 const ord = (n) => n + (n % 10 === 3 && n % 100 !== 13 ? "-є" : "-е");
+// місце (чоловічий рід, «3-й»)
+const ordM = (n) => n + "-й";
+const eloD = (x) => { const v = Math.round(x); return v > 0 ? "+" + v : v < 0 ? "−" + -v : "0"; };
+// «📈 Elo 1084 (+36) · 3-й»: рейтинг на кінець періоду, зміна за сезон (для «Весь час» — без зміни), місце за Elo від minGames ігор
+function eloLine(P) {
+  const e = P.elo;
+  if (!e.played) return "";
+  if (!e.p) return `📈 Elo ${B(Math.round(e.cur))}`;
+  const d = P.season === "all" ? "" : ` (${eloD(e.p.d)})`;
+  return `📈 Elo ${B(Math.round(e.p.r))}${d} · ` + (e.rank.rk ? ordM(e.rank.rk) : `від ${e.rank.mg} ігор`);
+}
 const ddmm = (d) => { const p = d.split("-"); return p[2] + "." + p[1]; };
 const FORM = { w: "🟩", l: "🟥", d: "⬜" };
 const DOT = { y: "🟡", b: "🔵" };
@@ -54,10 +65,12 @@ export function card(C, pid, season0) {
   const num = p.num != null && p.num !== "" ? " · #" + hesc(p.num) : "";
   const L = [`📊 ${B(hesc(p.name))}${num}`, season === "all" ? "Весь час" : "Сезон " + season];
   const sec = (title, lines) => { if (lines.length) L.push("", B(title), ...lines); };
-  if (!s) L.push("", "У цьому періоді ще не грав");
+  const el = eloLine(P);
+  if (!s) { L.push("", "У цьому періоді ще не грав"); if (el) L.push(el); }
   else {
     const R = P.rank, pts = ST.pts(s);
     L.push("", `🏆 ${ord(R.rk)} за очками` + (R.rp ? ` · ${ord(R.rp)} за %В` : ` · %В — від ${R.mg} ігор`));
+    if (el) L.push(el);
     L.push(`Ігор ${B(s.g)} · ${B(s.w + "–" + s.d + "–" + s.l)} · ${B(pts)} ${plural(pts, ["очко", "очки", "очок"])}`);
     L.push(`Перемог ${B(pctS(s.pct))} · +/− ${B(sgn(s.gd))}`);
     L.push(`Відвідуваність ${B(pctS(s.att))}`);

@@ -196,8 +196,9 @@ export const balInfo = (C, pid) => BAL.info(C.data, C.S, pid);
 export const money = (n) => BAL.fmt(n);
 // Банка Monobank (settings.bank) — лише коректне http(s)-посилання (Telegram відхиляє повідомлення з некоректною URL-кнопкою)
 export const jarUrl = (C) => (/^https?:\/\/\S+$/.test(String(C.S.bank || "").trim()) ? String(C.S.bank).trim() : "");
-// ЕКСПЕРИМЕНТ: «💳 Поповнити» (внизу чату й під повідомленнями) — web_app-кнопка: банка відкривається в Telegram одразу,
-// платити можна будь-якою карткою, без застосунку Monobank. Повернути звичайні кнопки: TOPUP_WEBAPP = false.
+// ЕКСПЕРИМЕНТ: інлайн-кнопка «💳 Поповнити» під повідомленнями — web_app: банка відкривається в Telegram одразу,
+// платити можна будь-якою карткою, без застосунку Monobank. Повернути звичайне посилання: TOPUP_WEBAPP = false.
+// (Окремої кнопки «💳 Поповнити» внизу чату більше немає — її несе «💰 Баланс».)
 const TOPUP_WEBAPP = true;
 const httpsUrl = (u) => (/^https:\/\/\S+$/.test(String(u || "").trim()) ? String(u).trim() : "");
 // Інлайн-кнопка «💳 Поповнити» під повідомленням: https-банка — web_app, http — звичайне посилання; без банки кнопки немає (undefined).
@@ -233,13 +234,12 @@ export const MENU = {
   balance: ["💰 Баланс", "/balance"], topup: ["💳 Поповнити", "/topup"], stats: ["📊 Статистика", "/stats"], stop: ["🔕 Відписатися", "/stop"], admin: ["⚙️ Адмін", "/admin"],
 };
 const BTN_CMD = Object.fromEntries(Object.values(MENU).map(([t, c]) => [noVs(t), c]));
-// Клавіатура гравця; адміну (settings.org) — ще рядок «⚙️ Адмін»
-// C (необовʼязково) — для web_app-кнопки; без https-банку — звичайна текстова кнопка (→ /topup)
+// Клавіатура гравця; адміну (settings.org) — ще рядок «⚙️ Адмін». «💳 Поповнити» тут немає: інлайн-кнопку поповнення несе відповідь
+// на «💰 Баланс»; старий текст кнопки лишається в MENU (старі клавіатури в чатах) і веде на /topup.
+// C не використовується (лишено в підписі для викликів, що його передають).
 export const mainKb = (admin, C) => {
-  const bank = TOPUP_WEBAPP && C && C.S ? httpsUrl(C.S.bank) : "";
-  const btn = (text) => (bank && text === MENU.topup[0] ? { text, web_app: { url: bank } } : { text });
   return {
-    keyboard: [[MENU.in[0], MENU.out[0]], [MENU.who[0], MENU.weather[0]], [MENU.balance[0], MENU.topup[0]], [MENU.stats[0]], ...(admin ? [[MENU.admin[0]]] : [])].map((r) => r.map(btn)),
+    keyboard: [[MENU.in[0], MENU.out[0]], [MENU.who[0], MENU.weather[0]], [MENU.balance[0], MENU.stats[0]], ...(admin ? [[MENU.admin[0]]] : [])].map((r) => r.map((text) => ({ text }))),
     resize_keyboard: true, // без is_persistent: гравець може згорнути клавіатуру, а «Назад» на Android виходить із чату
   };
 };

@@ -98,16 +98,16 @@ test("кнопка внизу = та сама команда: одна табл�
   assert.equal(core.onMessage(C, pm("хочу грати")).poll.t, "in");
 });
 
-test("/start: гравець — клавіатура 4 рядки без «Відписатися»; організатор — те саме + «⚙️ Адмін»; постійна й підганяється; /stop її прибирає", () => {
+test("/start: гравець — клавіатура 3 рядки без «Відписатися» й «Поповнити»; організатор — те саме + «⚙️ Адмін»; постійна й підганяється; /stop її прибирає", () => {
   const C = C0({ tg: {} });
   const rows = (r) => r.msgs[0].kb.keyboard.map((x) => x.map((b) => b.text));
   const p = core.onMessage(C, pm("/start p2", 555));
-  assert.deepEqual(rows(p), [["✅ Хочу грати", "❌ Не зможу"], ["👥 Хто йде", "🌦 Погода"], ["💰 Баланс", "💳 Поповнити"], ["📊 Статистика"]]);
+  assert.deepEqual(rows(p), [["✅ Хочу грати", "❌ Не зможу"], ["👥 Хто йде", "🌦 Погода"], ["💰 Баланс", "📊 Статистика"]]);
   assert.ok(!p.msgs[0].kb.is_persistent);
   assert.equal(p.msgs[0].kb.resize_keyboard, true);
   assert.match(p.msgs[0].text, /Привіт, Борис!/);
   const a = core.onMessage(C, pm("/start p1", 556));
-  assert.deepEqual(rows(a), [["✅ Хочу грати", "❌ Не зможу"], ["👥 Хто йде", "🌦 Погода"], ["💰 Баланс", "💳 Поповнити"], ["📊 Статистика"], ["⚙️ Адмін"]]);
+  assert.deepEqual(rows(a), [["✅ Хочу грати", "❌ Не зможу"], ["👥 Хто йде", "🌦 Погода"], ["💰 Баланс", "📊 Статистика"], ["⚙️ Адмін"]]);
   // повторний /start уже підключеного — клавіатуру надсилає знову
   assert.ok(core.onMessage(C0(), pm("/start p2", 102)).msgs[0].kb.keyboard);
   assert.deepEqual(core.onMessage(C0(), pm("/stop", 102)).msgs[0].kb, { remove_keyboard: true });
@@ -523,16 +523,18 @@ test("режим тесту: /start адміна шле клавіатуру б�
   assert.equal(last(w).chat_id, ADMIN);
 });
 
-test("кнопка «💳 Поповнити» внизу: web_app з https-банком; без банку чи не https — звичайна текстова; «Відписатися» немає", () => {
+test("кнопки «💳 Поповнити» внизу немає (з банком і без); інлайн-кнопка під «💰 Баланс» лишається; «Відписатися» немає", () => {
   const find = (kb) => kb.keyboard.flat().find((b) => b.text === "💳 Поповнити");
   const C = C0({ tg: {} });
-  assert.deepEqual(find(core.onMessage(C, pm("/start p2", 555)).msgs[0].kb), { text: "💳 Поповнити", web_app: { url: "https://send.monobank.ua/jar/abc" } });
-  assert.deepEqual(find(core.mainKb(true, C)), { text: "💳 Поповнити", web_app: { url: "https://send.monobank.ua/jar/abc" } });
+  assert.equal(find(core.onMessage(C, pm("/start p2", 555)).msgs[0].kb), undefined);
+  assert.equal(find(core.mainKb(true, C)), undefined);
   for (const bank of ["", "http://send.monobank.ua/jar/abc", "не посилання"]) {
     const C2 = C0({ tg: {} }); C2.S.bank = bank;
-    assert.deepEqual(find(core.mainKb(false, C2)), { text: "💳 Поповнити" }, JSON.stringify(bank));
+    assert.equal(find(core.mainKb(false, C2)), undefined, JSON.stringify(bank));
   }
-  assert.deepEqual(find(core.mainKb(false)), { text: "💳 Поповнити" });
+  assert.ok(core.mainKb(true, C).keyboard.flat().every((b) => !b.web_app), "у клавіатурі внизу лише текстові кнопки");
+  assert.deepEqual(core.onMessage(C0(), pm("💰 Баланс", 102)).msgs[0].kb.inline_keyboard[0][0], { text: "💳 Поповнити", web_app: { url: "https://send.monobank.ua/jar/abc" } });
+  assert.equal(core.onMessage(C0(), pm("/topup", 102)).msgs[0].kb.inline_keyboard[0][0].text, "💳 Поповнити", "/topup працює");
   assert.ok(!JSON.stringify(core.mainKb(true, C)).includes("Відписатися"));
   assert.equal(core.onMessage(C0(), pm("/stop", 102)).ops[0].op, "unlink", "/stop працює");
   assert.equal(core.onMessage(C0(), pm("💳 Поповнити", 102)).msgs.length, 1, "старий текст кнопки → /topup");
