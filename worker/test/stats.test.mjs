@@ -55,9 +55,9 @@ test("картка: сезон за замовчуванням, усі розд�
     "Серія: 2 перемоги · рекорд 2 перемоги",
     "",
     "<b>Останні ігри</b>",
-    "27.03  🔵 2:0",
-    "20.03  🔵 3:1",
-    "13.03  🟡 5:5",
+    "27.03  🔵 2:0 +16",
+    "20.03  🔵 3:1 +18",
+    "13.03  🟡 5:5 0",
     "",
     "<b>Кольори</b>  🟡 <b>0–1–1</b>  ·  🔵 <b>2–0–0</b>",
     "",
@@ -200,4 +200,19 @@ test("webhook, режим тесту: адмін дивиться статист
   assert.equal(e.reply_markup.inline_keyboard.at(-2)[0].url, SITE + "#p2", "кнопка сайту без змін у тесті");
   await press("st:p1", 102); // реальний гравець під час тесту — нічого
   assert.equal(edits(w).length, 1);
+});
+
+test("картка: «Останні ігри» — зміна Elo в кінці рядка (+N / −N / 0), рядки ≤ 32 символів навіть з 🦁", () => {
+  const data = fixture();
+  // гра з великим розривом і левом — найдовший можливий рядок
+  data.games.push({ ...g("2026-11-06", A, B, 12, 0), lion: ["p1"] });
+  const t = stats.card(C0(data), "p1", "2026", "p1").text;
+  const sec = t.split("<b>Останні ігри</b>\n")[1].split("\n\n")[0].split("\n");
+  assert.ok(sec.length >= 3);
+  assert.match(sec[0], /^06\.11  🟡 12:0 🦁 \+\d+$/);
+  for (const l of sec) assert.match(l, /^\d\d\.\d\d  [🟡🔵] \d+:\d+( 🦁)? (0|[+−]\d+)$/u);
+  const width = (s) => [...s].reduce((n, ch) => n + (ch.codePointAt(0) >= 0x1f000 ? 2 : 1), 0);
+  for (const l of sec) assert.ok(width(l) <= 32, l);
+  assert.ok(sec.every((l) => !/-\d+$/.test(l)), "мінус — справжній «−», не дефіс");
+  assert.match(stats.card(C0(data), "p4", "2026").text, /\n06\.11  🔵 0:12 −\d+\n/, "поразка — «−N»");
 });

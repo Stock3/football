@@ -69,7 +69,7 @@ export const ST = (/*ST*/function(){
     var lose=rv.slice().sort(function(a,b){return b.l/b.g-a.l/a.g||b.g-a.g;}).filter(function(q){return q.l>0&&beat.indexOf(q)<0;}).slice(0,3);
     return {beat:beat,lose:lose};
   }
-  /* останні n ігор гравця, від найновішої: {g,side,my,op,r,mates[ids],gu} */
+  /* останні n ігор гравця, від найновішої: {g,side,my,op,r,mates[ids],gu,lion}; у profile() ще elo — зміна Elo за гру (null — немає) */
   function last(games,id,n){
     return games.filter(function(g){return onTeam(g,id);}).slice(-n).reverse().map(function(g){
       var side=onTeam(g,id), x=res(g,side);
@@ -98,6 +98,7 @@ export const ST = (/*ST*/function(){
     o.lions=0; games.forEach(function(g){if(isLion(g,id))o.lions++;});
     if(!s)return o;
     o.rank=rank(data,id,games.length); o.mates=mates(data,id); o.foes=foes(rivals(id,games)); o.last=last(games,id,n||10);
+    o.last.forEach(function(x){var e=eloGame(o.elo.E,x.g.id);x.elo=e?e[x.side]:null;});
     return o;
   }
   /* ---- Elo: нічого не зберігається, усе рахується з ігор ----
@@ -109,9 +110,9 @@ export const ST = (/*ST*/function(){
   function eloG(diff){diff=Math.abs(diff);return diff<=1?1:diff===2?1.5:(11+diff)/8;}
   function eloExp(r,o){return 1/(1+Math.pow(10,(o-r)/400));}
   function byDateId(a,b){return a.date<b.date?-1:a.date>b.date?1:String(a.id)<String(b.id)?-1:String(a.id)>String(b.id)?1:0;}
-  /* → {r:{pid:рейтинг}, h:{pid:[{date,gid,rating,delta}]}} (без округлення; показувати Math.round) */
+  /* → {r:{pid:рейтинг}, h:{pid:[{date,gid,rating,delta}]}, g:{gid:{y,b,after:{pid:рейтинг}}}} (без округлення; показувати Math.round) */
   function elo(games){
-    var list=(games||[]).filter(played).sort(byDateId), R={}, H={};
+    var list=(games||[]).filter(played).sort(byDateId), R={}, H={}, GM={};
     function cur(id){return R[id]!=null?R[id]:ELO0;}
     list.forEach(function(g){
       var y=g.y||[], b=(g.b||[]).filter(function(id){return y.indexOf(id)<0;}), all=y.concat(b);
@@ -119,13 +120,17 @@ export const ST = (/*ST*/function(){
       var avg=all.reduce(function(s,id){return s+cur(id);},0)/all.length;
       function team(ids,n){var c=ids.length+n;return c?(ids.reduce(function(s,id){return s+cur(id);},0)+n*avg)/c:avg;}
       var ty=team(y,+g.gy||0), tb=team(b,+g.gb||0), sy=+g.sy, sb=+g.sb, S=sy>sb?1:sy<sb?0:0.5, G=eloG(sy-sb);
-      var dy=ELOK*G*(S-eloExp(ty,tb)), db=ELOK*G*((1-S)-eloExp(tb,ty));
+      var dy=ELOK*G*(S-eloExp(ty,tb)), db=ELOK*G*((1-S)-eloExp(tb,ty)), gm=GM[g.id]={y:dy,b:db,after:{}};
       [[y,dy],[b,db]].forEach(function(t){t[0].forEach(function(id){
-        var r=cur(id)+t[1]; R[id]=r; (H[id]||(H[id]=[])).push({date:g.date,gid:g.id,rating:r,delta:t[1]});
+        var r=cur(id)+t[1]; R[id]=r; gm.after[id]=r; (H[id]||(H[id]=[])).push({date:g.date,gid:g.id,rating:r,delta:t[1]});
       });});
     });
-    return {r:R,h:H};
+    return {r:R,h:H,g:GM};
   }
+  /* зміна Elo за гру: {y, b — Δ команди (b = −y), after:{pid: рейтинг після гри}} справжніх гравців; null — гра не зіграна / без гравців */
+  function eloGame(E,gid){return (E&&E.g&&E.g[gid])||null;}
+  /* ціле зі знаком: "+12", "−8" (справжній мінус), "0" (−0 теж) */
+  function eloSign(x){var v=Math.round(x);return v>0?"+"+v:v<0?"−"+(-v):"0";}
   function eloCur(E,id){return E.r[id]!=null?E.r[id]:ELO0;}
   /* рейтинг на кінець дня date (ігри цього дня враховано) */
   function eloAt(E,id,date){var h=E.h[id]||[], r=ELO0;for(var i=0;i<h.length&&h[i].date<=date;i++)r=h[i].rating;return r;}
@@ -142,7 +147,7 @@ export const ST = (/*ST*/function(){
     return {rk:me&&me.n>=mg?1+el.filter(function(x){return x.r>me.r;}).length:null,of:el.length,mg:mg};
   }
   function profileElo(o,allGames,id,season){
-    var E=elo(allGames); o.elo={cur:eloCur(E,id),p:eloOf(E,id,season),rank:eloRank(E,season,id,minGames(o.games.length)),played:!!E.h[id]};
+    var E=elo(allGames); o.elo={cur:eloCur(E,id),p:eloOf(E,id,season),rank:eloRank(E,season,id,minGames(o.games.length)),played:!!E.h[id],E:E};
   }
   /* ---- 📊 Підсумки сезону ----
      місця 1–3 з поділом (місце = 1 + скільки строго кращих; рівні — одна група): items [{id,v,…}] → [{place,items}] */
@@ -207,6 +212,6 @@ export const ST = (/*ST*/function(){
   }
   return {MS:MS,played:played,onTeam:onTeam,sorted:sorted,res:res,pts:pts,minGames:minGames,nextMs:nextMs,years:years,defSeason:defSeason,inSeason:inSeason,period:period,
     stats:stats,rank:rank,mates:mates,rivals:rivals,foes:foes,last:last,first:first,profile:profile,isLion:isLion,lions:lions,lionsOf:lionsOf,lionLeaders:lionLeaders,
-    ELO0:ELO0,ELOK:ELOK,eloG:eloG,eloExp:eloExp,elo:elo,eloCur:eloCur,eloAt:eloAt,eloOf:eloOf,eloRank:eloRank,
+    ELO0:ELO0,ELOK:ELOK,eloG:eloG,eloExp:eloExp,elo:elo,eloCur:eloCur,eloAt:eloAt,eloOf:eloOf,eloRank:eloRank,eloGame:eloGame,eloSign:eloSign,
     topPlaces:topPlaces,seasonSummary:seasonSummary};
 }/*/ST*/)();

@@ -6,6 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as core from "../src/core.js";
 import * as poll from "../src/poll.js";
+import { ST } from "../src/st.js";
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 const HTML = fs.readFileSync(path.join(dir, "..", "..", "index.html"), "utf8");
@@ -354,9 +355,9 @@ test("підсумок гри: результат + списано й балан
   const data = pgFixture(10, 8); data.settings.bank = BANK;
   const r = core.postGame(ctxNow(data), "g7");
   assert.deepEqual(r.msgs.map((m) => m.pid), ["p1", "p2", "p3", "p4", "p6"]); // p1 — організатор; p3 зі старим paid теж
-  assert.equal(r.msgs[0].text, "🏆 Аня, класна гра — перемога 10:8!\nСписано 81 грн за гру 6 листопада · баланс -81 грн");
-  assert.equal(r.msgs[2].text, "🏆 Вова, класна гра — перемога 10:8!\nСписано 81 грн за гру 6 листопада · баланс 119 грн");
-  assert.match(r.msgs.find((m) => m.pid === "p4").text, /^💪 Гліб, сьогодні не пощастило, 8:10, наступного разу наша!\nСписано 81 грн за гру 6 листопада · баланс -81 грн$/);
+  assert.equal(r.msgs[0].text, "🏆 Аня, класна гра — перемога 10:8!\nСписано 81 грн за гру 6 листопада · баланс -81 грн\n📈 Elo +18 → 1018");
+  assert.equal(r.msgs[2].text, "🏆 Вова, класна гра — перемога 10:8!\nСписано 81 грн за гру 6 листопада · баланс 119 грн\n📈 Elo +18 → 1018");
+  assert.match(r.msgs.find((m) => m.pid === "p4").text, /^💪 Гліб, сьогодні не пощастило, 8:10, наступного разу наша!\nСписано 81 грн за гру 6 листопада · баланс -81 грн\n📈 Elo −18 → 982$/);
   assert.match(core.postGame(ctxNow(pgFixture(4, 4)), "g7").msgs[0].text, /^🤝 Аня, нічия 4:4 — нікому не прикро!\nСписано 81 грн/);
   assert.deepEqual(r.msgs.map((m) => m.kb), [BTN, BTN, undefined, BTN, BTN], "кнопка — у мінусі (Вова з балансом 119 — без неї)");
   assert.ok(r.msgs.every((m) => !m.text.includes("monobank")));
@@ -369,13 +370,13 @@ test("підсумок гри: ціна зі знімка гри (pr); {jar} у 
   data.games[0].pr = 100; data.settings.price = 120; data.settings.bank = BANK;
   data.settings.postW = ["{name}: {score}, мінус {charge}, баланс {balance}"];
   let r = core.postGame(ctxNow(data), "g7");
-  assert.equal(r.msgs[0].text, "Аня: 10:8, мінус 100, баланс -100");
-  assert.equal(r.msgs[2].text, "Вова: 10:8, мінус 100, баланс 100");
+  assert.equal(r.msgs[0].text, "Аня: 10:8, мінус 100, баланс -100\n📈 Elo +18 → 1018");
+  assert.equal(r.msgs[2].text, "Вова: 10:8, мінус 100, баланс 100\n📈 Elo +18 → 1018");
   data.settings.postW = ["{name}: {score}\nбаланс {balance}\n{jar}\nдо зустрічі", "x"];
   r = core.postGame(ctxNow(data), "g7");
-  assert.equal(r.msgs[0].text, "Аня: 10:8\nбаланс -100\nдо зустрічі");
+  assert.equal(r.msgs[0].text, "Аня: 10:8\nбаланс -100\nдо зустрічі\n📈 Elo +18 → 1018");
   data.settings.postW = ["{name}, баланс {balance} {jar}\n{jar}"];
-  assert.equal(core.postGame(ctxNow(data), "g7").msgs[0].text, "Аня, баланс -100");
+  assert.equal(core.postGame(ctxNow(data), "g7").msgs[0].text, "Аня, баланс -100\n📈 Elo +18 → 1018");
 });
 test("старі тексти з {card}/{sum}/{debt} у data.json замінюються стандартними", () => {
   const data = pgFixture(10, 8);
@@ -575,4 +576,23 @@ test("/as Імʼя /in у режимі тесту: повернення від �
   assert.ok(r.msgs.every((m) => m.chat === chat("p1")));
   assert.deepEqual(G(W).c, ["p2"]);
   assert.match(to(r, "p2").map((m) => m.text).join("\n") + adm(r), /Ти в грі|1\/10/);
+});
+
+test("підсумок гри: рядок «📈 Elo» — перемога, поразка, нічия, гості; лише справжнім гравцям; без запису Elo — без рядка", () => {
+  const elo = (data, pid) => core.postGame(ctxNow(data), "g7").msgs.find((m) => m.pid === pid).text.split("\n").at(-1);
+  // pgFixture: 3 (жовті) + гість проти 2 (синіх); перед цим — g1 06.11 у fixture() не потрапляє (pgFixture замінює ігри)
+  const w = pgFixture(10, 8), E = ST.elo(w.games), e = ST.eloGame(E, "g7");
+  assert.equal(elo(w, "p1"), `📈 Elo ${ST.eloSign(e.y)} → ${Math.round(e.after.p1)}`);
+  assert.equal(elo(w, "p4"), `📈 Elo ${ST.eloSign(e.b)} → ${Math.round(e.after.p4)}`);
+  assert.ok(e.y > 0 && e.b < 0 && elo(w, "p4").includes("−"));
+  const l = pgFixture(2, 6), el = ST.eloGame(ST.elo(l.games), "g7");
+  assert.equal(elo(l, "p2"), `📈 Elo ${ST.eloSign(el.y)} → ${Math.round(el.after.p2)}`);
+  assert.ok(el.y < 0);
+  const d = pgFixture(4, 4);
+  assert.match(elo(d, "p1"), /^📈 Elo (0|[+−]\d+) → \d+$/);
+  // скільки повідомлень — стільки справжніх гравців; у гостя повідомлення немає
+  assert.equal(core.postGame(ctxNow(w), "g7").msgs.filter((m) => /📈 Elo/.test(m.text)).length, 5);
+  // скасована гра — запису Elo немає, рядка «📈» теж
+  const n = pgFixture(10, 8); n.games[0].x = true;
+  assert.ok(core.postGame(ctxNow(n), "g7").msgs.every((m) => !/📈/.test(m.text)));
 });

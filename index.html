@@ -158,6 +158,7 @@ tr.det td{background:var(--sunk);white-space:normal;text-align:left;color:var(--
 .score{font-family:var(--f-display);font-size:26px;font-weight:600;white-space:nowrap;text-align:center;min-width:84px}
 .score .ys{color:var(--yel)} .score .bs{color:var(--blu)} .score .lose{opacity:.45}
 .score small{display:block;font-family:var(--f-body);font-size:11px;color:var(--muted);font-weight:500}
+.score .elol{font-weight:600} .score .elol .pos{color:var(--win)} .score .elol .neg{color:var(--loss)}
 .score .lion{color:var(--ink);font-size:12px;font-weight:600;white-space:normal}
 td.z0{opacity:.35}
 .edit{background:none;border:0;color:var(--muted);font-size:13px;padding:4px}
@@ -295,9 +296,10 @@ a.more:hover{text-decoration:underline}
 .ach.on b{color:var(--ink)}
 .ach .ach-d2{display:none} .ach.tip .ach-d1{display:none} .ach.tip .ach-d2{display:block}
 .ach-n{color:var(--muted);font-weight:500}
-.lastg{display:grid;grid-template-columns:56px 92px 1fr;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+.lastg{display:grid;grid-template-columns:56px 118px 1fr;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
 .lastg:last-child{border-bottom:0}
 .lastg>span{white-space:nowrap}
+.lastg .elod{font-size:12px;font-weight:600;margin-left:2px} .lastg .elod:not(.pos):not(.neg){color:var(--muted)}
 .lastg .mates{color:var(--muted);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .res-w{color:var(--win)} .res-l{color:var(--loss)} .res-d{color:var(--muted)}
 .field select,.field textarea{border:1px solid var(--line);background:var(--sunk);border-radius:8px;padding:8px 10px;font:inherit;font-size:15px;color:var(--ink)}
@@ -707,7 +709,7 @@ var ST = (/*ST*/function(){
     var lose=rv.slice().sort(function(a,b){return b.l/b.g-a.l/a.g||b.g-a.g;}).filter(function(q){return q.l>0&&beat.indexOf(q)<0;}).slice(0,3);
     return {beat:beat,lose:lose};
   }
-  /* останні n ігор гравця, від найновішої: {g,side,my,op,r,mates[ids],gu} */
+  /* останні n ігор гравця, від найновішої: {g,side,my,op,r,mates[ids],gu,lion}; у profile() ще elo — зміна Elo за гру (null — немає) */
   function last(games,id,n){
     return games.filter(function(g){return onTeam(g,id);}).slice(-n).reverse().map(function(g){
       var side=onTeam(g,id), x=res(g,side);
@@ -736,6 +738,7 @@ var ST = (/*ST*/function(){
     o.lions=0; games.forEach(function(g){if(isLion(g,id))o.lions++;});
     if(!s)return o;
     o.rank=rank(data,id,games.length); o.mates=mates(data,id); o.foes=foes(rivals(id,games)); o.last=last(games,id,n||10);
+    o.last.forEach(function(x){var e=eloGame(o.elo.E,x.g.id);x.elo=e?e[x.side]:null;});
     return o;
   }
   /* ---- Elo: нічого не зберігається, усе рахується з ігор ----
@@ -747,9 +750,9 @@ var ST = (/*ST*/function(){
   function eloG(diff){diff=Math.abs(diff);return diff<=1?1:diff===2?1.5:(11+diff)/8;}
   function eloExp(r,o){return 1/(1+Math.pow(10,(o-r)/400));}
   function byDateId(a,b){return a.date<b.date?-1:a.date>b.date?1:String(a.id)<String(b.id)?-1:String(a.id)>String(b.id)?1:0;}
-  /* → {r:{pid:рейтинг}, h:{pid:[{date,gid,rating,delta}]}} (без округлення; показувати Math.round) */
+  /* → {r:{pid:рейтинг}, h:{pid:[{date,gid,rating,delta}]}, g:{gid:{y,b,after:{pid:рейтинг}}}} (без округлення; показувати Math.round) */
   function elo(games){
-    var list=(games||[]).filter(played).sort(byDateId), R={}, H={};
+    var list=(games||[]).filter(played).sort(byDateId), R={}, H={}, GM={};
     function cur(id){return R[id]!=null?R[id]:ELO0;}
     list.forEach(function(g){
       var y=g.y||[], b=(g.b||[]).filter(function(id){return y.indexOf(id)<0;}), all=y.concat(b);
@@ -757,13 +760,17 @@ var ST = (/*ST*/function(){
       var avg=all.reduce(function(s,id){return s+cur(id);},0)/all.length;
       function team(ids,n){var c=ids.length+n;return c?(ids.reduce(function(s,id){return s+cur(id);},0)+n*avg)/c:avg;}
       var ty=team(y,+g.gy||0), tb=team(b,+g.gb||0), sy=+g.sy, sb=+g.sb, S=sy>sb?1:sy<sb?0:0.5, G=eloG(sy-sb);
-      var dy=ELOK*G*(S-eloExp(ty,tb)), db=ELOK*G*((1-S)-eloExp(tb,ty));
+      var dy=ELOK*G*(S-eloExp(ty,tb)), db=ELOK*G*((1-S)-eloExp(tb,ty)), gm=GM[g.id]={y:dy,b:db,after:{}};
       [[y,dy],[b,db]].forEach(function(t){t[0].forEach(function(id){
-        var r=cur(id)+t[1]; R[id]=r; (H[id]||(H[id]=[])).push({date:g.date,gid:g.id,rating:r,delta:t[1]});
+        var r=cur(id)+t[1]; R[id]=r; gm.after[id]=r; (H[id]||(H[id]=[])).push({date:g.date,gid:g.id,rating:r,delta:t[1]});
       });});
     });
-    return {r:R,h:H};
+    return {r:R,h:H,g:GM};
   }
+  /* зміна Elo за гру: {y, b — Δ команди (b = −y), after:{pid: рейтинг після гри}} справжніх гравців; null — гра не зіграна / без гравців */
+  function eloGame(E,gid){return (E&&E.g&&E.g[gid])||null;}
+  /* ціле зі знаком: "+12", "−8" (справжній мінус), "0" (−0 теж) */
+  function eloSign(x){var v=Math.round(x);return v>0?"+"+v:v<0?"−"+(-v):"0";}
   function eloCur(E,id){return E.r[id]!=null?E.r[id]:ELO0;}
   /* рейтинг на кінець дня date (ігри цього дня враховано) */
   function eloAt(E,id,date){var h=E.h[id]||[], r=ELO0;for(var i=0;i<h.length&&h[i].date<=date;i++)r=h[i].rating;return r;}
@@ -780,7 +787,7 @@ var ST = (/*ST*/function(){
     return {rk:me&&me.n>=mg?1+el.filter(function(x){return x.r>me.r;}).length:null,of:el.length,mg:mg};
   }
   function profileElo(o,allGames,id,season){
-    var E=elo(allGames); o.elo={cur:eloCur(E,id),p:eloOf(E,id,season),rank:eloRank(E,season,id,minGames(o.games.length)),played:!!E.h[id]};
+    var E=elo(allGames); o.elo={cur:eloCur(E,id),p:eloOf(E,id,season),rank:eloRank(E,season,id,minGames(o.games.length)),played:!!E.h[id],E:E};
   }
   /* ---- 📊 Підсумки сезону ----
      місця 1–3 з поділом (місце = 1 + скільки строго кращих; рівні — одна група): items [{id,v,…}] → [{place,items}] */
@@ -845,7 +852,7 @@ var ST = (/*ST*/function(){
   }
   return {MS:MS,played:played,onTeam:onTeam,sorted:sorted,res:res,pts:pts,minGames:minGames,nextMs:nextMs,years:years,defSeason:defSeason,inSeason:inSeason,period:period,
     stats:stats,rank:rank,mates:mates,rivals:rivals,foes:foes,last:last,first:first,profile:profile,isLion:isLion,lions:lions,lionsOf:lionsOf,lionLeaders:lionLeaders,
-    ELO0:ELO0,ELOK:ELOK,eloG:eloG,eloExp:eloExp,elo:elo,eloCur:eloCur,eloAt:eloAt,eloOf:eloOf,eloRank:eloRank,
+    ELO0:ELO0,ELOK:ELOK,eloG:eloG,eloExp:eloExp,elo:elo,eloCur:eloCur,eloAt:eloAt,eloOf:eloOf,eloRank:eloRank,eloGame:eloGame,eloSign:eloSign,
     topPlaces:topPlaces,seasonSummary:seasonSummary};
 }/*/ST*/)();
 /* ---- 🏅 Досягнення: усе рахується з ігор (за весь час), нічого не зберігається ----
@@ -1066,7 +1073,7 @@ function fmtDate(d){var p=d.split("-");return {day:+p[2],mon:MON[+p[1]-1],year:p
 function pctS(x){return Math.round(x*100)+"%";}
 function sgn(x){var v=Math.round(x*10)/10;return (v>0?"+":"")+v.toFixed(1);}
 /* Elo: зміна цілим числом зі знаком (−0 → 0) */
-function eloD(x){var v=Math.round(x);return v>0?"+"+v:v<0?"−"+(-v):"0";}
+function eloD(x){return ST.eloSign(x);}
 function eloCls(x){var v=Math.round(x);return v>0?"pos":v<0?"neg":"";}
 var minGames=ST.minGames;
 function plural(n,f){var a=n%10,b=n%100;return f[a===1&&b!==11?0:a>=2&&a<=4&&(b<10||b>=20)?1:2];}
@@ -1305,16 +1312,22 @@ function pairsView(data){
 function matchesView(){
   var list=sortedGames(S.games.filter(inSeason)).reverse();
   if(!list.length)return '<div class="panel"><p class="empty">Матчів ще немає.'+(editor?' Додайте перший кнопкою «+ Гра».':'')+'</p></div>';
+  var E=ST.elo(S.games);
   return '<div class="panel">'+list.map(function(g){
     var f=fmtDate(g.date), pl=played(g), y=+g.sy, b=+g.sb;
     function tags(t,n){var a=(g[t]||[]).map(function(id){return '<a class="tag" href="#'+esc(id)+'">'+esc(pname(id))+'</a>';});if(n)a.push('<span class="tag">+'+n+' гост'+(n===1?"ь":"і")+'</span>');return a.join("");}
-    var sc=pl?'<span class="ys'+(y<b?" lose":"")+'">'+y+'</span> : <span class="bs'+(b<y?" lose":"")+'">'+b+'</span><small>'+(y>b?"Перемогли жовті":b>y?"Перемогли сині":"Нічия")+'</small>'+lionLine(g):g.x?'<span class="xgame">Скасовано</span>':'<small>Без рахунку</small>';
+    var sc=pl?'<span class="ys'+(y<b?" lose":"")+'">'+y+'</span> : <span class="bs'+(b<y?" lose":"")+'">'+b+'</span><small>'+(y>b?"Перемогли жовті":b>y?"Перемогли сині":"Нічия")+'</small>'+eloLine(g,E)+lionLine(g):g.x?'<span class="xgame">Скасовано</span>':'<small>Без рахунку</small>';
     return '<div class="match'+(g.x?" off":"")+'"><div class="date"><b class="num">'+f.day+'</b>'+f.mon+' '+f.year+'</div>'+
       '<div class="team y">'+tags("y",g.gy)+'</div><div class="score num">'+sc+'</div><div class="team b">'+tags("b",g.gb)+'</div>'+
       (editor?'<button class="edit" data-edit="'+g.id+'" aria-label="Редагувати матч">Змінити</button>':'<span></span>')+(pl?'':planView(g))+'</div>';
   }).join("")+'</div>';
 }
 
+/* зміна Elo команд під рахунком зіграної гри: «🟡 +12 · 🔵 −12» */
+function eloLine(g,E){
+  var e=ST.eloGame(E,g.id); if(!e)return '';
+  return '<small class="elol num" title="Зміна Elo за гру">🟡 <span class="'+eloCls(e.y)+'">'+eloD(e.y)+'</span> · 🔵 <span class="'+eloCls(e.b)+'">'+eloD(e.b)+'</span></small>';
+}
 /* 🦁 лев матчу під рахунком (games[].lion пише бот після голосування; порожній масив — лева немає) */
 function lionLine(g){return Array.isArray(g.lion)&&g.lion.length?'<small class="lion" title="Лев матчу'+(g.lv?': '+g.lv+' '+plural(+g.lv,["голос","голоси","голосів"]):'')+'">🦁 '+esc(g.lion.map(pname).join(", "))+'</small>':'';}
 /* запланована / скасована гра: хто буде, оголошення */
@@ -1548,7 +1561,7 @@ function profileView(id){
   /* останні матчі */
   var last=P.last.map(function(x){
     var side=x.side, f=fmtDate(x.g.date), mates=x.mates.map(pname), gu=x.gu; if(gu)mates.push("+"+gu+" "+plural(gu,["гість","гості","гостей"]));
-    return '<div class="lastg"><span class="num">'+f.day+' '+f.mon+'</span><span class="num"><span class="dotc '+side+'"></span><b class="res-'+x.r+'">'+x.my+':'+x.op+'</b>'+(x.lion?' <span title="Лев матчу">🦁</span>':'')+'</span><span class="mates">'+esc(mates.join(", ")||"—")+'</span></div>';
+    return '<div class="lastg"><span class="num">'+f.day+' '+f.mon+'</span><span class="num"><span class="dotc '+side+'"></span><b class="res-'+x.r+'">'+x.my+':'+x.op+'</b>'+(x.lion?' <span title="Лев матчу">🦁</span>':'')+(x.elo!=null?' <small class="elod '+eloCls(x.elo)+'" title="Зміна Elo">'+eloD(x.elo)+'</small>':'')+'</span><span class="mates">'+esc(mates.join(", ")||"—")+'</span></div>';
   }).join("");
 
   return head+'<div class="panel pad stack"><div><h2 class="h">'+sl+'</h2><p class="sub">Сезон перемикається чипами вгорі</p></div>'+tiles+

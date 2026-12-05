@@ -7,6 +7,7 @@
 // Опитування «хто йде» (tg.poll і склад гри в data.json) — окремо, у poll.js.
 import { WX } from "./wx.js";
 import { BAL } from "./bal.js";
+import { ST } from "./st.js";
 import * as stats from "./stats.js";
 
 export { WX, BAL };
@@ -437,6 +438,7 @@ export function thanks(C) {
 export function postGame(C, gid) {
   const out = { msgs: [], ops: [], missing: [] };
   const at = C.now.toISOString();
+  let E = null; // Elo рахується лише коли є кому писати
   for (const g of C.games) {
     if (gid && g.id !== gid) continue;
     const age = dayDiff(g.date, C.T.date);
@@ -449,7 +451,11 @@ export function postGame(C, gid) {
       const list = r === "w" ? C.S.postW : r === "l" ? C.S.postL : C.S.postD;
       const bal = balInfo(C, pid).bal;
       const v = { ...balVars(C, pid, bal), date: dmon(g.date), score: `${my}:${op}`, verdict: pick(C, C.S.verdicts[r]), charge: money(BAL.charge(g, C.S)) };
-      out.msgs.push(toPlayer(C, pid, fill(noJar(pick(C, list)), v), [{ op: "pg", gid: g.id, pid, at }], bal < 0 ? topupKb(C) : undefined));
+      // рядок Elo дописується сам (без підстановки в тексті — збережені тексти працюють): «📈 Elo +12 → 1096»
+      const eg = ST.eloGame(E || (E = ST.elo(C.data.games)), g.id), side = (g.y || []).includes(pid) ? "y" : "b";
+      const eloLine = eg && eg.after[pid] != null ? `
+📈 Elo ${ST.eloSign(eg[side])} → ${Math.round(eg.after[pid])}` : "";
+      out.msgs.push(toPlayer(C, pid, fill(noJar(pick(C, list)), v) + eloLine, [{ op: "pg", gid: g.id, pid, at }], bal < 0 ? topupKb(C) : undefined));
     }
   }
   return out;

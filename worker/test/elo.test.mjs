@@ -75,7 +75,7 @@ test("скасовані, без рахунку й без гравців — н�
     g("g2", "2026-01-09", ["p1"], ["p2"]),
     g("g3", "2026-01-16", [], [], 3, 0, { gy: 5, gb: 5 }),
   ]);
-  assert.deepEqual(E, { r: {}, h: {} });
+  assert.deepEqual(E, { r: {}, h: {}, g: {} });
   assert.equal(ST.eloCur(E, "p1"), 1000);
 });
 
@@ -109,4 +109,35 @@ test("profile() несе Elo: поточний, за період, місце", 
   assert.equal(Math.round(P.elo.cur), Math.round(ST.eloCur(ST.elo(games), "p1")));
   assert.equal(P.elo.rank.mg, 3);
   assert.equal(ST.profile(games, "p9", "2026", 3).elo.played, false);
+});
+
+// ---------- зміна Elo за гру: ST.eloGame / eloSign, підсумок гри в боті, картка /stats, сайт ----------
+test("eloGame: Δ команд (сині — протилежний), рейтинги після гри; запланована/скасована — null; eloSign", () => {
+  const games = [g("g1", "2026-01-02", ["p1", "p2"], ["p3", "p4"], 3, 0), g("g2", "2026-01-09", ["p1", "p3"], ["p2", "p4"], 1, 1),
+    g("g3", "2026-01-16", ["p1"], ["p2"]), g("g4", "2026-01-23", ["p1"], ["p2"], 2, 0, { x: true })];
+  const E = ST.elo(games), e1 = ST.eloGame(E, "g1");
+  near(e1.y, 21); near(e1.b, -21); // 24·1.75·0.5
+  assert.deepEqual(Object.keys(e1.after).sort(), ["p1", "p2", "p3", "p4"]);
+  near(e1.after.p1, 1021); near(e1.after.p4, 979);
+  const e2 = ST.eloGame(E, "g2");
+  near(e2.y + e2.b, 0, "завжди протилежні");
+  near(e2.after.p1, E.h.p1[1].rating);
+  assert.equal(ST.eloGame(E, "g3"), null);
+  assert.equal(ST.eloGame(E, "g4"), null);
+  assert.equal(ST.eloGame(null, "g1"), null);
+  assert.deepEqual([12.4, 11.6, -7.6, -0.4, 0, 0.5].map(ST.eloSign), ["+12", "+12", "−8", "0", "0", "+1"]);
+  // гості: Δ обчислено, after — лише справжні гравці
+  const G = ST.elo([g("g1", "2026-01-02", ["p1"], ["p2", "p3"], 2, 1, { gy: 1 })]), eg = ST.eloGame(G, "g1");
+  assert.deepEqual(Object.keys(eg.after).sort(), ["p1", "p2", "p3"]);
+  near(eg.y, 12); near(eg.b, -12);
+});
+
+test("profile().last несе зміну Elo гравця за кожну гру", () => {
+  const games = [g("g1", "2026-01-02", ["p1"], ["p2"], 1, 0), g("g2", "2026-01-09", ["p2"], ["p1"], 4, 1)];
+  const P = ST.profile(games, "p1", "2026");
+  assert.equal(P.last.length, 2);
+  assert.equal(P.last[0].g.id, "g2");
+  near(P.last[1].elo, 12);
+  near(P.last[0].elo, ST.eloGame(ST.elo(games), "g2").b);
+  assert.ok(P.last[0].elo < 0);
 });

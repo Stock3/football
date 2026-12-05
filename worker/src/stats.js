@@ -120,7 +120,7 @@ export function card(C, pid, season0, me) {
       if (s.bestStreak > 0) tail.push(`рекорд ${s.bestStreak} ${plural(s.bestStreak, RES.w)}`);
       if (tail.length) L.push(tail.join(" · "));
     }
-    if (P.last.length) sec("Останні ігри", P.last.map((x) => `${ddmm(x.g.date)}  ${DOT[x.side]} ${x.my}:${x.op}` + (x.lion ? " 🦁" : "")));
+    if (P.last.length) sec("Останні ігри", P.last.map((x) => `${ddmm(x.g.date)}  ${DOT[x.side]} ${x.my}:${x.op}` + (x.lion ? " 🦁" : "") + (x.elo != null ? " " + ST.eloSign(x.elo) : "")));
     const col = (t) => { const x = s.t[t]; return DOT[t] + " " + (x.g ? B(x.w + "–" + x.d + "–" + x.l) : "—"); };
     L.push("", B("Кольори") + "  " + col("y") + "  ·  " + col("b"));
     const foe = (list, k) => list.slice(0, 2).map((q) => `${hesc(nameOf(C, q.id))} ${q[k]}/${q.g}`).join(" · ");
