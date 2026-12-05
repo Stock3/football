@@ -16,7 +16,7 @@
 // Режим тесту (settings.testMode): усі повідомлення гравцям іде адміну (settings.org) з позначкою «👤 для Імʼя:», кнопки в них діють
 //   від імені гравця (callback_data «дія|гра|гравець»), /as Імʼя … виконує команду від імені гравця; повідомлення від не-адміна ігноруються.
 //   Усі відправки гравцям — лише через deliver()/routeEdit(): там єдине місце, де вирішується, куди йде повідомлення.
-// Секрети: TG_TOKEN, GH_TOKEN, TG_SECRET. Змінні: GH_REPO, GH_BRANCH, SITE_ORIGIN (+ TG_API, GH_API, OM_API — лише для тестів).
+// Секрети: TG_TOKEN, GH_TOKEN, TG_SECRET. Змінні: GH_REPO, GH_BRANCH, SITE_ORIGIN (+ TG_API, GH_API, OM_API, OM_ENS_API — лише для тестів).
 import * as core from "./core.js";
 import * as poll from "./poll.js";
 import * as prof from "./profile.js";
@@ -78,13 +78,19 @@ async function onCallback(env, q) {
     throw e;
   }
 }
-async function sendWeather(env, C, chat, date, as) {
-  let w = null;
+// Два запити паралельно: моделі (без них — «недоступний») і ансамбль (збій — не біда, ймовірність з моделей)
+async function omGet(url, what) {
   try {
-    const res = await fetch(core.WX.url(C.S, env.OM_API));
-    if (res.ok) w = await res.json(); else console.log("Open-Meteo:", res.status);
-  } catch (e) { console.log("Open-Meteo:", e.message); }
-  await deliver(env, C, { chat, text: core.weatherReply(C, w, date), html: true, ...(as ? { as } : {}) });
+    const res = await fetch(url);
+    if (res.ok) return await res.json();
+    console.log(what + ":", res.status);
+  } catch (e) { console.log(what + ":", e.message); }
+  return null;
+}
+async function sendWeather(env, C, chat, date, as) {
+  const u = core.WX.urls(C.S, { det: env.OM_API, ens: env.OM_ENS_API });
+  const [det, ens] = await Promise.all([omGet(u.det, "Open-Meteo"), omGet(u.ens, "Open-Meteo ensemble")]);
+  await deliver(env, C, { chat, text: core.weatherReply(C, det, date, ens), html: true, ...(as ? { as } : {}) });
 }
 
 // ---------- режим тесту: куди насправді йде повідомлення ----------

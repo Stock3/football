@@ -257,7 +257,7 @@ const SECRET = "s3cr3t-webhook", TGT = "123456:TG-TOKEN-XYZ", GHT = "github_pat_
 const env = { TG_TOKEN: TGT, GH_TOKEN: GHT, TG_SECRET: SECRET, GH_REPO: "Stock3/football", GH_BRANCH: "main", SITE_ORIGIN: "https://stock3.github.io" };
 function mockWorld({ data = fixture(), tg = { chats }, conflicts = 0, onConflict } = {}) {
   // GitHub — test/gh-mock.mjs: w.commits — коміти бота, w.attempts — спроби оновити гілку; conflicts — скільки наступних відхилити
-  const w = { files: { "data.json": JSON.stringify(data), "index.html": HTML, "tg.json": JSON.stringify(tg) }, sent: [], tgCalls: [], conflicts, logs: [], om: 0, mid: 500 };
+  const w = { files: { "data.json": JSON.stringify(data), "index.html": HTML, "tg.json": JSON.stringify(tg) }, sent: [], tgCalls: [], conflicts, logs: [], om: 0, ens: 0, mid: 500 };
   w.onConflict = onConflict;
   const gh = initGit(w, { onConflict: (w2) => w2.onConflict && w2.onConflict(w2) });
   globalThis.fetch = async (url, opt = {}) => {
@@ -274,6 +274,7 @@ function mockWorld({ data = fixture(), tg = { chats }, conflicts = 0, onConflict
       return res(200, { ok: true, result: true });
     }
     if (url.startsWith("https://api.open-meteo.com/")) { w.om++; return w.omJson ? res(200, w.omJson) : res(500, {}); }
+    if (url.startsWith("https://ensemble-api.open-meteo.com/")) { w.ens++; return w.ensJson ? res(200, w.ensJson) : res(500, {}); }
     if (url.startsWith("https://api.github.com/repos/Stock3/football/")) {
       assert.equal(hdr.Authorization, "Bearer " + GHT);
       assert.ok(hdr["User-Agent"]);
@@ -322,19 +323,28 @@ test("webhook: /balance не пише tg.json; /weather при помилці Op
   assert.match(w.sent.find((m) => m.chat_id === 9999).text, /недоступний/);
   assert.equal(w.om, 1);
 });
-test("webhook: /weather — погодинний вигляд HTML з <pre> (parse_mode HTML)", async () => {
-  const w = mockWorld(), c = ctxMock();
+test("webhook: /weather — картка гри й таблиця 15–23 у HTML (parse_mode HTML); ансамбль і моделі — паралельно", async () => {
   const time = [], mk = (v) => time.map(() => v), h = {};
   for (let d = -1; d < 10; d++) for (let i = 0; i < 24; i++) time.push(new Date(Date.now() + d * 864e5).toISOString().slice(0, 10) + "T" + String(i).padStart(2, "0") + ":00");
-  for (const m of ["ecmwf_ifs025", "gfs_seamless", "icon_seamless"]) Object.assign(h, { ["temperature_2m_" + m]: mk(5), ["precipitation_" + m]: mk(0), ["precipitation_probability_" + m]: mk(20), ["weather_code_" + m]: mk(3) });
-  w.omJson = { hourly: { time, ...h } };
-  await worker.fetch(req("/tg", { method: "POST", headers: { "X-Telegram-Bot-Api-Secret-Token": SECRET }, body: JSON.stringify({ message: pm("/weather", 9999) }) }), env, c);
-  await quiet(() => c.done());
-  const m = w.sent.find((x) => x.chat_id === 9999);
-  assert.equal(m.parse_mode, "HTML");
-  assert.match(m.text, /^🌦 [^\n]+\n✅ Удень сухо\n<pre>10 ☁️  5° 0.0 мм  20%\n/);
-  assert.ok(m.text.endsWith("</pre>"));
-  assert.equal(m.text.split("\n").length, 2 + 14, "шапка, підсумок і 14 рядків (перший у рядку <pre>)");
+  for (const m of ["icon_eu", "ecmwf_ifs", "ukmo_global_deterministic_10km"]) Object.assign(h, { ["temperature_2m_" + m]: mk(5), ["apparent_temperature_" + m]: mk(2), ["precipitation_" + m]: mk(0), ["snowfall_" + m]: mk(0), ["precipitation_probability_" + m]: mk(20), ["weather_code_" + m]: mk(3), ["wind_speed_10m_" + m]: mk(3), ["wind_gusts_10m_" + m]: mk(7) });
+  const ens = { time }; for (let j = 0; j < 10; j++) ens["precipitation_member" + String(j + 1).padStart(2, "0") + "_ecmwf_ifs025_ensemble"] = mk(j < 3 ? 0.4 : 0);
+  for (const withEns of [true, false]) {
+    const w = mockWorld(), c = ctxMock();
+    w.omJson = { hourly: { time, ...h } }; if (withEns) w.ensJson = { hourly: ens };
+    await worker.fetch(req("/tg", { method: "POST", headers: { "X-Telegram-Bot-Api-Secret-Token": SECRET }, body: JSON.stringify({ message: pm("/weather", 9999) }) }), env, c);
+    await quiet(() => c.done());
+    assert.equal(w.om, 1); assert.equal(w.ens, 1);
+    const m = w.sent.find((x) => x.chat_id === 9999);
+    assert.equal(m.parse_mode, "HTML");
+    const pp = withEns ? "30%" : "20%"; // ансамбль: 3 з 10 членів; без нього — медіана моделей
+    const L = m.text.split("\n");
+    assert.match(L[0], /^🌦 Погода · пт, \d\d\.\d\d( · .+)?$/);
+    assert.deepEqual(L.slice(1, 5), ["🕘 Гра 21:00–22:30 ☁️", "🌡 +5°, відчувається +2°", "✅ На гру сухо · " + pp, "💨 3 м/с, пориви до 7"]);
+    assert.ok(L[5].startsWith("<pre>год "));
+    assert.equal(L[6], "15 ☁️  +5°  (+2)  0.0  " + pp + "   3");
+    assert.match(L.at(-1), /^Оновлено \d\d:\d\d · ICON-EU, ECMWF, UKMO$/);
+    assert.ok(L.at(-2).endsWith("</pre>"));
+  }
 });
 test("tg.json: конфлікт (гілку змінено) → перечитати, застосувати знову (зберігаються обидві зміни)", async () => {
   const w = mockWorld({ tg: { chats: {} }, conflicts: 1, onConflict: (w) => { w.files["tg.json"] = JSON.stringify({ chats: { p3: { id: 103 } }, sent: {}, slots: [] }); } }), c = ctxMock();

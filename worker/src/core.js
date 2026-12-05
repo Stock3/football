@@ -399,17 +399,19 @@ export function topupReply(C, pid) {
 
 // ---------- погода ----------
 // date — дата гри (кнопка 🌦 в опитуванні); без неї — найближча пʼятниця.
-// Погодинний вигляд (WX.hourly): шапка з датою, підсумок дня, рядки по годинах 10:00–23:00 у моноширинному блоці.
+// det — відповідь Open-Meteo /v1/forecast (без неї — «недоступний»), ens — /v1/ensemble (або null: тоді ймовірність з моделей).
+// Вигляд (WX): шапка, картка гри (вікно гра … +90 хв: температура, відчуття, вердикт, вітер, «слизько»),
+// таблиця 15–23 у <pre>, підвал «Оновлено HH:MM · моделі» і легенда ⚠️ (лише коли ⚠️ є).
 // Повертає HTML для Telegram (parse_mode HTML; усе, що не наше, екранується) — index.js шле це з html:true.
 const hesc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 export { hesc };
-export function weatherReply(C, json, date) {
-  if (!json) return "Прогноз зараз недоступний 🙈 Спробуй трохи пізніше.";
+export function weatherReply(C, det, date, ens) {
+  if (!det) return "Прогноз зараз недоступний 🙈 Спробуй трохи пізніше.";
   const S = C.S, d = date || nextFriday(C.T);
-  const w = WX.hourly(json, d, S.time);
-  if (!w.rows.length) return "Прогнозу на цю дату ще немає 🙈 Спробуй ближче до пʼятниці.";
-  return [hesc(WX.head({ date: d }, S.city)), hesc(w.summary), "<pre>" + hesc(w.lines.join("\n")) + "</pre>"].join("\n")
-    + (w.anyWarn ? "\n⚠️ — моделі розходяться" : "");
+  const r = WX.build(det, ens || null, d, S.time);
+  if (!r.rows.length) return "Прогнозу на цю дату ще немає 🙈 Спробуй ближче до пʼятниці.";
+  return [hesc(WX.head(r, S.city)), ...WX.card(r).map(hesc), "<pre>" + hesc(WX.hourly(r).join("\n")) + "</pre>", hesc(WX.footer(r, C.T.time))]
+    .concat(r.anyWarn ? [hesc(WX.LEGEND)] : []).join("\n");
 }
 
 // ---------- 2. подяки за поповнення ----------
