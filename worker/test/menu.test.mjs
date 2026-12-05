@@ -198,29 +198,29 @@ test("адмін-функції лише для організатора: кно
 });
 
 // ---------- адмін-меню ----------
-test("«⚙️ Адмін» → інлайн-меню; «Почати/Закрити опитування»", async (t) => {
+test("«⚙️ Адмін» → інлайн-меню; «🚀 Почати збір / 🏁 Завершити збір»", async (t) => {
   clock(t, THU);
   const w = mockWorld();
   await say("⚙️ Адмін");
   assert.equal(last(w).chat_id, ADMIN);
-  assert.deepEqual(labels(last(w).reply_markup), ["Почати опитування", "Закрити опитування", "Не зможе", "📣 Розсилка", "🗳 Опитування", "📊 Підсумки сезону"]);
+  assert.deepEqual(labels(last(w).reply_markup), ["🚀 Почати збір", "🏁 Завершити збір", "Не зможе", "📣 Розсилка", "🗳 Опитування", "📊 Підсумки сезону"]);
   await press("adm:poll");
   assert.equal(tgState(w).poll.open, true);
   assert.equal(dataState(w).games[0].id, GID);
-  assert.ok(w.sent.some((m) => m.chat_id === ADMIN && /Опитування на 13 листопада/.test(m.text)), "організатору — звіт про запуск");
+  assert.ok(w.sent.some((m) => m.chat_id === ADMIN && /🚀 Збір на 13 листопада/.test(m.text)), "організатору — звіт про запуск");
   assert.ok(w.sent.some((m) => m.chat_id === chat("p3") && m.reply_markup), "запрошення розіслано");
   await press("adm:poll");
-  assert.ok(w.sent.some((m) => /Опитування вже йде/.test(m.text)));
+  assert.ok(w.sent.some((m) => /Збір уже йде/.test(m.text)));
   await press("adm:end");
   assert.equal(tgState(w).poll.open, false);
-  assert.ok(w.sent.some((m) => /Опитування закрито/.test(m.text)));
+  assert.ok(w.sent.some((m) => /🏁 Збір завершено/.test(m.text)));
 });
 
 test("меню адміна → «Не зможе»: у грі ✅, не відповів ⏳, пізніше 🕐, без бота 📵; вибір = відмітка «не зможе»", async (t) => {
   clock(t, THU);
   const w = mockWorld();
   await press("adm:no");
-  assert.equal(answers(w).at(-1).text, "Опитування зараз не йде");
+  assert.equal(answers(w).at(-1).text, "Збір зараз не йде");
   await say("/poll");
   for (const p of ["p2", "p3"]) await press("y|" + GID, chat(p));
   const inv = () => tgState(w).poll.inv;

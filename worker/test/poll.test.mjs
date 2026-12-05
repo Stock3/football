@@ -64,7 +64,7 @@ test("/poll: створює чернетку гри на пʼятницю, за�
   assert.deepEqual(inv[0].kb.inline_keyboard.flat().map((b) => b.text), ["✅ Буду", "❌ Не зможу", "🕐 Скажу пізніше", "🌦 Погода"]);
   assert.deepEqual(inv[0].kb.inline_keyboard.flat().map((b) => b.callback_data), ["y|" + GID, "n|" + GID, "l|" + GID, "w|" + GID]);
   assert.match(inv[0].text, /Кіра, пʼятниця, 13 листопада, о 21:00.*0\/10/);
-  assert.match(adm(r), /^🚀 Опитування на 13 листопада: є 0\/10, запрошено 10: Кіра, Йосип, Аня/);
+  assert.match(adm(r), /^🚀 Збір на 13 листопада: є 0\/10, запрошено 10: Кіра, Йосип, Аня/);
   assert.match(adm(r), /📵 Дана без бота — напиши йому сам/);
 });
 test("/poll: бере наявну чернетку, гості й «буде» рахуються, повторний /poll нікого не дублює", () => {
@@ -76,7 +76,7 @@ test("/poll: бере наявну чернетку, гості й «буде» 
   assert.equal(W.data.games.length, 2);
   assert.deepEqual(invited(W), ["p11", "p1", "p3", "p4", "p5", "p6"]); // 10 − (2 гравці + 2 гості)
   const r = say(W, "/poll", "p1");
-  assert.match(adm(r), /Опитування вже йде: 4\/10/);
+  assert.match(adm(r), /Збір уже йде: 4\/10/);
   assert.equal(r.msgs.filter((m) => m.inv).length, 0);
 });
 test("/poll і /endpoll — лише організатор; /stop працює як раніше", () => {
@@ -89,7 +89,7 @@ test("/poll і /endpoll — лише організатор; /stop працює 
   assert.deepEqual(msg(W, "/stop", "p2").ops, [{ op: "unlink", pid: "p2" }]);
   say(W, "/poll", "p1");
   const r = say(W, "/endpoll", "p1");
-  assert.match(adm(r), /🔒 Опитування закрито \(0\/10\)/);
+  assert.match(adm(r), /🏁 Збір завершено \(0\/10\)/);
   assert.equal(P(W).open, false);
   const late = press(W, "p12", "y");
   assert.equal(late.answer.text, "Опитування вже закрито");
@@ -294,7 +294,7 @@ test("закриття: рахунок, скасування, час гри; п�
     edit(G(W));
     const r = go(W, { t: "tick" }, now);
     assert.equal(P(W).open, false, why);
-    assert.match(adm(r), new RegExp("🔒 Опитування закрито: " + why));
+    assert.match(adm(r), new RegExp("🏁 Збір завершено: " + why));
     assert.equal(r.msgs.filter((m) => m.inv).length, 0);
     assert.equal(press(W, "p12", "y", now).answer.text, "Опитування вже закрито");
   }

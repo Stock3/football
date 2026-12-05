@@ -46,7 +46,7 @@ export function cb(X, ev, H) {
     if (b === "bc") return edit("📣 Розсилка. Кому?", kbOf([[[AUD.all, "bc:all"], [AUD.game, "bc:game"]], [["Скасувати", "bc:x"]]]));
     if (b === "no") { // «Не зможе»: у грі (✅) і запрошені, що тримають місце (⏳ не відповів, 🕐 пізніше, 📵 без бота)
       const g = H.game(X);
-      if (!X.P || !X.P.open || !g) return ans("Опитування зараз не йде");
+      if (!X.P || !X.P.open || !g) return ans("Збір зараз не йде");
       const list = () => {
         const inG = gameIds(g), rest = [];
         for (const pid of Object.keys(X.P.inv || {})) {

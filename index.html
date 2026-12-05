@@ -1348,7 +1348,7 @@ function pollSum(g){
   if(!G.queue.length)K.splice(1,1);
   var top=K.map(function(k){return '<span title="'+k[2]+'">'+k[1]+' '+(k[0]==="yes"?gameCount(g):G[k[0]].length)+'</span>';}).join(" · ");
   var det=K.slice(1).filter(function(k){return G[k[0]].length;}).map(function(k){return k[1]+' '+esc(G[k[0]].map(pname).join(", "));}).join(" · ");
-  return '<p class="pollsum num">'+top+(P.open?'':' <span class="note">· опитування закрито</span>')+'</p>'+(det?'<p class="note pollnames">'+det+'</p>':'');
+  return '<p class="pollsum num">'+top+(P.open?'':' <span class="note">· збір завершено</span>')+'</p>'+(det?'<p class="note pollnames">'+det+'</p>':'');
 }
 /* бот на Cloudflare Worker: POST /notify з GitHub-токеном редактора (Worker перевіряє право запису в репозиторій).
    quiet — без тостів про помилки (фонова синхронізація після збереження) */

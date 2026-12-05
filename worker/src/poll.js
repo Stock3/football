@@ -191,7 +191,7 @@ function closeIf(X) {
   const why = !g ? "гру видалено" : g.x ? "гру скасовано" : played(g) ? "внесено рахунок" : pastGame(X.C, g) ? "настав час гри" : "";
   if (!why) return;
   P.open = false; P.closedAt = X.now; delete P.wait;
-  X.tail.push(`🔒 Опитування закрито: ${why}`);
+  X.tail.push(`🏁 Збір завершено: ${why}`);
   X.notes.push("опитування закрито");
 }
 
@@ -403,10 +403,10 @@ function current(X) {
 const HANDLERS = {
   start: (X, ev) => start(X, !!ev.auto),
   end(X) {
-    if (!X.P || !X.P.open) { X.head.push("ℹ️ Опитування зараз не йде. Запустити: /poll"); return; }
+    if (!X.P || !X.P.open) { X.head.push("ℹ️ Збір зараз не йде. Почати: /poll"); return; }
     const g = game(X);
     X.P.open = false; X.P.closedAt = X.now; delete X.P.wait;
-    X.head.push(`🔒 Опитування закрито${g ? ` (${count(g)}/${need(X.C)})` : ""}`);
+    X.head.push(`🏁 Збір завершено${g ? ` (${count(g)}/${need(X.C)})` : ""}`);
     X.notes.push("опитування закрито");
   },
   cb(X, ev) {
@@ -467,12 +467,12 @@ const HANDLERS = {
   testreset(X) {
     if (!testOn(X.C)) { X.head.push("ℹ️ /testreset працює лише в режимі тесту"); return; }
     const gid = X.P && X.P.game;
-    if (!gid) { X.head.push("ℹ️ Опитування немає — нема що скидати"); return; }
+    if (!gid) { X.head.push("ℹ️ Збору немає — нема що скидати"); return; }
     delete X.tg.poll; X.P = null;
     delete X.tg.sent[gid];
     lion.reset(X, gid);
     achbot.reset(X);
-    X.head.push(`🧹 Тест скинуто: опитування й прапорці надсилання гри ${gid}. Склад у data.json не чіпав — чернетку гри видали на сайті сам`);
+    X.head.push(`🧹 Тест скинуто: збір і прапорці надсилання гри ${gid}. Склад у data.json не чіпав — чернетку гри видали на сайті сам`);
     X.notes.push("тест скинуто");
   },
   sync() {}, // усе робить reconcile/fillSlots/announceCheck у step
@@ -528,7 +528,7 @@ function start(X, auto) {
   const C = X.C, date = pollDate(C), N = need(C);
   const same = X.D.games.filter((g) => g.date === date);
   const bad = same.find((g) => g.x || played(g));
-  if (bad) { if (!auto) X.head.push(`ℹ️ Гра ${dmon(date)} уже ${bad.x ? "скасована" : "зіграна"} — опитування не запускаю`); return; }
+  if (bad) { if (!auto) X.head.push(`ℹ️ Гра ${dmon(date)} уже ${bad.x ? "скасована" : "зіграна"} — збір не починаю`); return; }
   let g = same[0];
   if (!g) {
     let id = "g" + date.replace(/-/g, "");
@@ -538,11 +538,11 @@ function start(X, auto) {
     X.D.games.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
     X.dnotes.push("нова гра " + date);
   }
-  if (X.P && X.P.game === g.id && X.P.open) { X.head.push(`ℹ️ Опитування вже йде: ${count(g)}/${N}`); return; }
+  if (X.P && X.P.game === g.id && X.P.open) { X.head.push(`ℹ️ Збір уже йде: ${count(g)}/${N}`); return; }
   if (X.P && X.P.game === g.id) { X.P.open = true; delete X.P.closedAt; delete X.P.empty; }
   else X.P = X.tg.poll = { game: g.id, open: true, startedAt: X.now, announced: (g.ann && g.ann.gather) || null, short: false, queueFront: [], inv: {} };
   const invd = fillSlots(X, g);
-  X.head.unshift(`🚀 Опитування на ${dmon(date)}${auto ? " (автоматично)" : ""}: є ${count(g)}/${N}` + (invd.length ? `, запрошено ${invd.length}: ${invd.join(", ")}` : ""));
+  X.head.unshift(`🚀 Збір на ${dmon(date)}${auto ? " (автоматично)" : ""}: є ${count(g)}/${N}` + (invd.length ? `, запрошено ${invd.length}: ${invd.join(", ")}` : ""));
   X.notes.unshift("старт опитування " + date);
 }
 // Автозапуск: з poll.day poll.time перед грою (поза тихими годинами), один раз на гру

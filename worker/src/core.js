@@ -264,7 +264,7 @@ export const mainKb = (admin, C) => {
 };
 // Інлайн-меню адміна (callback_data «adm:…» без «|» — щоб не плутатись із третьою частиною «гравець» у режимі тесту)
 export const adminKb = () => ({ inline_keyboard: [
-  [{ text: "Почати опитування", callback_data: "adm:poll" }, { text: "Закрити опитування", callback_data: "adm:end" }],
+  [{ text: "🚀 Почати збір", callback_data: "adm:poll" }, { text: "🏁 Завершити збір", callback_data: "adm:end" }],
   [{ text: "Не зможе", callback_data: "adm:no" }, { text: "📣 Розсилка", callback_data: "adm:bc" }],
   [{ text: "🗳 Опитування", callback_data: "adm:vote" }, { text: "📊 Підсумки сезону", callback_data: "adm:sum" }],
 ] });
