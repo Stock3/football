@@ -12,7 +12,7 @@
 /* Ті самі токени, що й в index.html; тема — з Telegram (colorScheme), інакше з системи */
 :root{
   --bg:#EDF1F6; --surface:#FFFFFF; --sunk:#F5F7FA; --ink:#15213A; --muted:#5D6A80; --line:#D6DDE7;
-  --yel:#E2AA12; --blu:#2F72D0; --win:#21915A; --loss:#CF4239;
+  --yel:#E2AA12; --blu:#2F72D0; --win:#1B7F4E; --loss:#CF4239;
   --btn:#15213A; --btn-ink:#FFFFFF;
   --f-display:"Oswald","Arial Narrow",Impact,sans-serif;
   --f-body:"Golos Text",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -62,16 +62,16 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-body);fo
   </header>
   <div class="panel msg" id="state"><b>Завантажую…</b></div>
   <form class="panel" id="form" hidden novalidate>
-    <label class="field" data-f="call">Як до тебе звертатися
-      <input type="text" id="f-call" maxlength="30" autocomplete="nickname">
+    <label class="field" data-f="call"><span id="l-call">Як до тебе звертатися</span>
+      <input type="text" id="f-call" aria-labelledby="l-call" maxlength="30" autocomplete="nickname">
       <span class="hint" id="call-hint"></span><span class="err"></span>
     </label>
     <div class="two">
-      <label class="field" data-f="num">Номер
-        <input type="text" id="f-num" inputmode="numeric" maxlength="2" placeholder="0–99"><span class="err"></span>
+      <label class="field" data-f="num"><span id="l-num">Номер</span>
+        <input type="text" id="f-num" aria-labelledby="l-num" inputmode="numeric" maxlength="2" placeholder="0–99"><span class="err"></span>
       </label>
-      <label class="field" data-f="h">Зріст, см
-        <input type="text" id="f-h" inputmode="numeric" maxlength="3" placeholder="120–230"><span class="err"></span>
+      <label class="field" data-f="h"><span id="l-h">Зріст, см</span>
+        <input type="text" id="f-h" aria-labelledby="l-h" inputmode="numeric" maxlength="3" placeholder="120–230"><span class="err"></span>
       </label>
     </div>
     <div class="field" data-f="pos" style="gap:10px">
@@ -82,18 +82,18 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-body);fo
       <span class="err"></span>
     </div>
     <div class="two">
-      <label class="field" data-f="foot">Ведуча нога
-        <select id="f-foot"><option value="">Не вказано</option><option value="l">Ліва</option><option value="r">Права</option></select><span class="err"></span>
+      <label class="field" data-f="foot"><span id="l-foot">Ведуча нога</span>
+        <select id="f-foot" aria-labelledby="l-foot"><option value="">Не вказано</option><option value="l">Ліва</option><option value="r">Права</option></select><span class="err"></span>
       </label>
-      <label class="field" data-f="bd">Дата народження
-        <input type="date" id="f-bd" min="1900-01-01"><span class="err"></span>
+      <label class="field" data-f="bd"><span id="l-bd">Дата народження</span>
+        <input type="date" id="f-bd" aria-labelledby="l-bd" min="1900-01-01"><span class="err"></span>
       </label>
     </div>
-    <label class="field" data-f="phone">Телефон
-      <input type="tel" id="f-phone" maxlength="20" placeholder="+380…" autocomplete="tel"><span class="err"></span>
+    <label class="field" data-f="phone"><span id="l-phone">Телефон</span>
+      <input type="tel" id="f-phone" aria-labelledby="l-phone" maxlength="20" placeholder="+380…" autocomplete="tel"><span class="err"></span>
     </label>
-    <label class="field" data-f="quote">Цитата
-      <textarea id="f-quote" maxlength="120" placeholder="До 120 символів"></textarea>
+    <label class="field" data-f="quote"><span id="l-quote">Цитата</span>
+      <textarea id="f-quote" aria-labelledby="l-quote" maxlength="120" placeholder="До 120 символів"></textarea>
       <span class="hint" id="quote-n"></span><span class="err"></span>
     </label>
   </form>
@@ -138,10 +138,23 @@ function opts(sel){
   var o = document.createElement("option"); o.value = ""; o.textContent = "Не вказано"; sel.appendChild(o);
   POS.forEach(function(p){ var x = document.createElement("option"); x.value = p[0]; x.textContent = p[1]; sel.appendChild(x); });
 }
+/* помилка поля: текст під полем + aria-invalid і aria-describedby (підказка, якщо є, і текст помилки) */
 function setErr(f, msg){
   var box = document.querySelector('[data-f="' + f + '"]'); if (!box) return;
-  var e = box.querySelector(".err"); if (e) e.textContent = msg || "";
+  var e = box.querySelector(".err"); if (e) { e.id = "err-" + f; e.textContent = msg || ""; }
+  var hint = box.querySelector(".hint");
+  Array.prototype.forEach.call(box.querySelectorAll("input,select,textarea"), function(c){
+    var d = hint && hint.id ? [hint.id] : [];
+    if (msg) { c.setAttribute("aria-invalid", "true"); d.push("err-" + f); } else c.removeAttribute("aria-invalid");
+    if (d.length) c.setAttribute("aria-describedby", d.join(" ")); else c.removeAttribute("aria-describedby");
+  });
   if (msg) box.classList.add("bad"); else box.classList.remove("bad");
+}
+/* перше поле з помилкою — у центр екрана й у фокус */
+function focusBad(){
+  var c = document.querySelector('[aria-invalid="true"]'); if (!c) return false;
+  try { c.focus({ preventScroll: true }); } catch (x) { c.focus(); }
+  c.scrollIntoView({ block: "center" }); return true;
 }
 function clearErr(){ FIELDS.forEach(function(f){ setErr(f, ""); }); $("formerr").hidden = true; }
 function quoteCount(){ var n = len($("f-quote").value); $("quote-n").textContent = n ? n + " / 120" : ""; }
@@ -191,7 +204,7 @@ function save(){
   clearErr();
   var b = changed(), e = check(b), k;
   for (k in e) setErr(k, e[k]);
-  if (Object.keys(e).length) { var first = document.querySelector(".field.bad"); if (first) first.scrollIntoView({ block: "center" }); return; }
+  if (Object.keys(e).length) { focusBad(); return; }
   busy = true; $("save").disabled = true; $("save").textContent = "Зберігаю…";
   api("POST", b).then(function(r){
     busy = false; $("save").disabled = false; $("save").textContent = "Зберегти";
@@ -201,7 +214,7 @@ function save(){
       setTimeout(function(){ if (TW) TW.close(); }, 1200);
       return;
     }
-    if (r.errors) { for (k in r.errors) setErr(k, r.errors[k]); }
+    if (r.errors) { for (k in r.errors) setErr(k, r.errors[k]); focusBad(); }
     $("formerr").textContent = r.error || "Не вдалося зберегти"; $("formerr").hidden = false;
   }, function(){
     busy = false; $("save").disabled = false; $("save").textContent = "Зберегти";

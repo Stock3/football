@@ -14,9 +14,9 @@ body{margin:0}
 /* Layout: scoreboard strip on top, season chips + tabs, one working panel below; phone-first single column */
 :root{
   --bg:#EDF1F6; --surface:#FFFFFF; --sunk:#F5F7FA; --ink:#15213A; --muted:#5D6A80; --line:#D6DDE7;
-  --yel:#E2AA12; --yel-ink:#6B4E00; --yel-soft:#FBF0CC;
+  --yel:#E2AA12; --yel-ink:#6B4E00; --yel-soft:#FBF0CC; --yel-text:#A87A00;
   --blu:#2F72D0; --blu-ink:#123E7A; --blu-soft:#DCE8FA;
-  --win:#21915A; --loss:#CF4239; --draw:#98A2B2;
+  --win:#1B7F4E; --loss:#CF4239; --draw:#98A2B2; --on-res:#FFFFFF; --on-draw:#15213A;
   --btn:#15213A; --btn-ink:#FFFFFF;
   --f-display:"Oswald","Arial Narrow",Impact,sans-serif;
   --f-body:"Golos Text",system-ui,-apple-system,"Segoe UI",sans-serif;
@@ -24,16 +24,16 @@ body{margin:0}
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
   --bg:#0E1524; --surface:#162036; --sunk:#111A2C; --ink:#E7ECF4; --muted:#93A0B6; --line:#26324B;
-  --yel:#F0C238; --yel-ink:#F6D879; --yel-soft:#3A3014;
+  --yel:#F0C238; --yel-ink:#F6D879; --yel-soft:#3A3014; --yel-text:#F0C238;
   --blu:#5F9BEE; --blu-ink:#A9C8F7; --blu-soft:#172A4C;
-  --win:#3FBF7F; --loss:#F06A60; --draw:#6E7A8E;
+  --win:#3FBF7F; --loss:#F06A60; --draw:#7F8A9E; --on-res:#0E1524; --on-draw:#0E1524;
   --btn:#E7ECF4; --btn-ink:#0E1524; color-scheme:dark;
 }}
 :root[data-theme="dark"]{
   --bg:#0E1524; --surface:#162036; --sunk:#111A2C; --ink:#E7ECF4; --muted:#93A0B6; --line:#26324B;
-  --yel:#F0C238; --yel-ink:#F6D879; --yel-soft:#3A3014;
+  --yel:#F0C238; --yel-ink:#F6D879; --yel-soft:#3A3014; --yel-text:#F0C238;
   --blu:#5F9BEE; --blu-ink:#A9C8F7; --blu-soft:#172A4C;
-  --win:#3FBF7F; --loss:#F06A60; --draw:#6E7A8E;
+  --win:#3FBF7F; --loss:#F06A60; --draw:#7F8A9E; --on-res:#0E1524; --on-draw:#0E1524;
   --btn:#E7ECF4; --btn-ink:#0E1524; color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -61,7 +61,7 @@ button{cursor:pointer}
 .side .lbl{font-size:12px;text-transform:uppercase;letter-spacing:.08em;font-weight:600}
 .side.y .lbl{color:var(--yel-ink)} .side.b .lbl{color:var(--blu-ink)}
 .side .big{font-family:var(--f-display);font-size:52px;font-weight:600;line-height:1}
-.side.y .big{color:var(--yel)} .side.b .big{color:var(--blu)}
+.side.y .big{color:var(--yel-text)} .side.b .big{color:var(--blu)}
 .mid{text-align:center;color:var(--muted);font-size:13px}
 .mid b{display:block;font-family:var(--f-display);font-size:22px;color:var(--ink);font-weight:500}
 .bar{grid-column:1/-1;display:flex;height:8px;border-radius:99px;overflow:hidden;background:var(--sunk)}
@@ -81,8 +81,8 @@ button{cursor:pointer}
 .chart .lv{fill:var(--ink);font-size:12px;font-weight:600;font-family:var(--f-body)}
 .chart .ring{stroke:var(--surface);stroke-width:5;fill:none;stroke-linejoin:round;stroke-linecap:round}
 .chart .ln{stroke-width:2;fill:none;stroke-linejoin:round;stroke-linecap:round}
-.chart .ly{stroke:var(--yel)} .chart .lb{stroke:var(--blu)}
-.chart .dy{fill:var(--yel)} .chart .db{fill:var(--blu)}
+.chart .ly{stroke:var(--yel-text)} .chart .lb{stroke:var(--blu)}
+.chart .dy{fill:var(--yel-text)} .chart .db{fill:var(--blu)}
 .chart .dot{stroke:var(--surface);stroke-width:2}
 .chart .xl{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3}
 .chart .hit{fill:transparent;cursor:crosshair}
@@ -93,8 +93,21 @@ button{cursor:pointer}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;justify-content:space-between}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 12px;font-size:13px;font-weight:500}
+.chip,.back,.foot button,th button,.btn.small,a.tag{position:relative}
+.chip::after,.back::after,.foot button::after,th button::after,.btn.small::after,a.tag::after{content:"";position:absolute;left:0;right:0;top:50%;height:44px;transform:translateY(-50%)}
+.back::after,.foot button::after{left:-8px;right:-8px}
+th button::after{left:-8px;right:-8px;min-width:44px}
 .chip[aria-pressed="true"]{background:var(--btn);color:var(--btn-ink);border-color:var(--btn)}
 .tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);overflow-x:auto}
+/* липка панель: чипи сезону + вкладки; фон на всю ширину (виходить за поля .wrap) */
+.navbar{position:sticky;top:0;z-index:10;background:var(--bg);display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;column-gap:16px;
+  margin-left:calc(-1 * max(16px,env(safe-area-inset-left,0px)));margin-right:calc(-1 * max(16px,env(safe-area-inset-right,0px)));
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));border-bottom:1px solid var(--line)}
+.navbar .tabs{border-bottom:0;flex:1 1 auto}
+.navbar .chips{flex-wrap:nowrap;overflow-x:auto;padding:8px 0 6px;scrollbar-width:none}
+.navbar .chips::-webkit-scrollbar{display:none}
+@media (min-width:720px){.navbar .chips{order:2;flex:none}}
+@media (max-width:719px){.navbar .chips{flex:1 1 100%}}
 .tab{background:none;border:0;padding:10px 14px;font-weight:600;color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap}
 .tab[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--ink)}
 
@@ -116,18 +129,28 @@ tr:last-child td{border-bottom:0}
 th:first-child,td:first-child{padding-left:16px;text-align:left;color:var(--muted);width:28px}
 th:nth-child(2),td:nth-child(2){text-align:left}
 th:last-child,td:last-child{padding-right:16px}
-td.name{font-weight:600;position:sticky;left:0}
+td.name{font-weight:600}
+td.name,thead th:nth-child(2){position:sticky;left:0;z-index:1;background:var(--surface)}
+tr.p:hover td.name{background:var(--sunk)}
+.tbl-box{position:relative}
+.tbl-box::after{content:"";position:absolute;top:0;right:0;bottom:0;width:32px;pointer-events:none;border-radius:0 14px 14px 0;
+  background:linear-gradient(90deg,transparent,var(--surface) 80%);opacity:0;transition:opacity .15s}
+.tbl-box.sr::after{opacity:1}
+.tbl-box.sl td.name,.tbl-box.sl thead th:nth-child(2){box-shadow:6px 0 6px -6px rgba(0,0,0,.35)}
+@media (max-width:640px){thead th:first-child,tr.p td:first-child{display:none} thead th:nth-child(2),tr.p td:nth-child(2){padding-left:16px}}
 td small{font-size:12px;color:var(--muted)} td small.pos{color:var(--win)} td small.neg{color:var(--loss)}
 tr.p{cursor:pointer}
 tr.p:hover td{background:var(--sunk)}
 tr.low td{color:var(--muted)}
 tr.low td.name{font-weight:500}
-tr.sep td{background:var(--sunk);font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);text-align:left;padding:6px 16px}
+tr.sep td{background:var(--sunk);font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);text-align:left;padding:6px 16px;white-space:normal}
+.sepc{position:sticky;left:16px;display:inline-block;max-width:calc(100vw - 64px);white-space:normal}
 .pct{display:inline-flex;align-items:center;gap:6px}
 .pct i{display:inline-block;width:38px;height:5px;border-radius:9px;background:var(--sunk);position:relative;overflow:hidden}
 .pct i s{position:absolute;inset:0 auto 0 0;background:var(--win);text-decoration:none}
 .form{display:inline-flex;gap:3px}
-.form span{width:9px;height:9px;border-radius:50%;display:inline-block}
+.form span,.seq span{width:16px;height:16px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;line-height:1;color:var(--on-res)}
+.form .d,.seq .d{color:var(--on-draw)}
 .w{background:var(--win)} .l{background:var(--loss)} .d{background:var(--draw)}
 .pos{color:var(--win)} .neg{color:var(--loss)}
 tr.det td{background:var(--sunk);white-space:normal;text-align:left;color:var(--ink);padding:14px 16px}
@@ -139,7 +162,7 @@ tr.det td{background:var(--sunk);white-space:normal;text-align:left;color:var(--
 .months div{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:10px;color:var(--muted)}
 .months i{display:block;width:100%;max-width:18px;background:var(--blu);border-radius:3px 3px 0 0;min-height:2px}
 .seq{display:flex;gap:3px;flex-wrap:wrap}
-.seq span{width:14px;height:14px;border-radius:3px}
+.seq span{border-radius:4px}
 
 .pairs{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:0 24px;padding:4px 16px 12px}
 .pair{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
@@ -156,7 +179,7 @@ tr.det td{background:var(--sunk);white-space:normal;text-align:left;color:var(--
 .team.y .tag{background:var(--yel-soft);color:var(--yel-ink)}
 .team.b .tag{background:var(--blu-soft);color:var(--blu-ink)}
 .score{font-family:var(--f-display);font-size:26px;font-weight:600;white-space:nowrap;text-align:center;min-width:84px}
-.score .ys{color:var(--yel)} .score .bs{color:var(--blu)} .score .lose{opacity:.45}
+.score .ys{color:var(--yel-text)} .score .bs{color:var(--blu)} .score .lose{color:var(--muted)}
 .score small{display:block;font-family:var(--f-body);font-size:11px;color:var(--muted);font-weight:500}
 .score .elol{font-weight:600} .score .elol .pos{color:var(--win)} .score .elol .neg{color:var(--loss)}
 .score .lion{color:var(--ink);font-size:12px;font-weight:600;white-space:normal}
@@ -172,7 +195,10 @@ td.z0{opacity:.35}
 .wx-time{font-weight:600}
 .wx-feel{color:var(--muted)}
 .wx-warn{font-weight:600;color:var(--loss)}
-.wx-strip{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+.wx-strip{position:relative;display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch}
+.wx-strip.fr{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),transparent)}
+.wx-strip.fl{-webkit-mask-image:linear-gradient(90deg,transparent,#000 40px);mask-image:linear-gradient(90deg,transparent,#000 40px)}
+.wx-strip.fl.fr{-webkit-mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent);mask-image:linear-gradient(90deg,transparent,#000 40px,#000 calc(100% - 40px),transparent)}
 .wx-c{flex:0 0 auto;min-width:58px;display:flex;flex-direction:column;align-items:center;gap:1px;padding:6px 4px;border:1px solid var(--line);border-radius:10px;font-size:13px;scroll-snap-align:start}
 .wx-c b{font-size:13px}
 .wx-c .e{font-size:20px;line-height:1.3}
@@ -195,16 +221,19 @@ td.z0{opacity:.35}
   .match .date b{display:inline}
   .match .edit{grid-area:edit}
   .team.y{grid-area:y} .team.b{grid-area:b;justify-content:flex-start}
+  .team{gap:8px 6px;border-left:3px solid transparent;padding-left:8px}
+  .team.y{border-left-color:var(--yel-text)} .team.b{border-left-color:var(--blu)}
+  .team .tag{min-height:36px;display:inline-flex;align-items:center;padding:0 12px;font-size:13px}
   .score{grid-area:score;text-align:left}
   .side .big{font-size:42px}
 }
 
 /* generator */
 .pick{display:flex;flex-wrap:wrap;gap:6px}
-.pick button{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 11px;font-size:14px}
+.pick button{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:7px 12px;font-size:14px;min-height:44px}
 .pick button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .stepper{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:8px;overflow:hidden}
-.stepper button{border:0;background:var(--sunk);width:32px;height:32px;font-size:18px}
+.stepper button{border:0;background:var(--sunk);width:44px;height:44px;font-size:18px}
 .stepper span{min-width:32px;text-align:center;font-weight:600}
 .split{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .tcard{border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
@@ -279,19 +308,33 @@ a.more:hover{text-decoration:underline}
 .quote{margin:10px 0 0;padding:2px 0 2px 12px;border-left:3px solid var(--yel);font-style:italic}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px}
 .tile{background:var(--sunk);border-radius:10px;padding:10px 12px}
+.keys{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.keys.one{grid-template-columns:minmax(0,220px)}
+.key{background:var(--sunk);border-radius:12px;padding:12px;min-width:0}
+.key .tl{display:block;font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:600}
+.key b{display:block;font-family:var(--f-display);font-size:34px;font-weight:600;line-height:1.1;margin-top:2px;white-space:nowrap}
+.key b small{font-family:var(--f-body);font-size:15px;font-weight:600;margin-left:4px}
+.key>small{display:block;color:var(--muted);font-size:12px;line-height:1.3;margin-top:2px}
+.pline{margin:0;font-size:14px;color:var(--muted)} .pline b{color:var(--ink);font-weight:600}
+@media (max-width:420px){.key{padding:10px}.key b{font-size:28px}.key b small{font-size:13px;display:block;margin:0}}
 .tile .tl{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);font-weight:600}
 .tile b{font-family:var(--f-display);font-size:24px;font-weight:500}
 .tile small{color:var(--muted);font-size:12px}
 .dotc{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px}
-.dotc.y{background:var(--yel)} .dotc.b{background:var(--blu)}
+.dotc.y{background:var(--yel-text)} .dotc.b{background:var(--blu)}
 /* досягнення в профілі: здобуті — кольорові з датою (натиск — умова), ще ні — сірі з умовою й «ще N» */
 .ach-cat{margin:0 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:600}
 .ach-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:6px}
-.ach{display:flex;gap:8px;align-items:center;text-align:left;border:1px solid var(--line);border-radius:10px;padding:7px 9px;background:var(--sunk);color:var(--muted);font:inherit;min-width:0;cursor:default}
-.ach .ach-e{font-size:22px;line-height:1;flex:none;filter:grayscale(1);opacity:.45}
+.ach{display:flex;gap:8px;align-items:center;text-align:left;border:1px dashed var(--muted);border-radius:10px;padding:7px 9px;background:var(--sunk);color:var(--muted);font:inherit;min-width:0;cursor:default}
+.ach .ach-e{font-size:22px;line-height:1;flex:none;filter:grayscale(1);opacity:.7}
 .ach b{display:block;font-size:13px;font-weight:600;line-height:1.2;overflow-wrap:anywhere}
 .ach small{display:block;font-size:11px;line-height:1.25;margin-top:1px}
-.ach.on{background:var(--yel-soft);border-color:var(--yel);color:var(--yel-ink);cursor:pointer}
+.ach.on{background:var(--surface);border:2px solid var(--ink);padding:6px 8px;color:var(--muted);cursor:pointer}
+.ach-more summary{min-height:44px;display:flex;align-items:center;gap:6px;color:var(--ink)}
+.ach-more summary{list-style:none} .ach-more summary::-webkit-details-marker{display:none}
+.ach-more summary::before{content:"▸";color:var(--muted);width:12px} .ach-more[open] summary::before{content:"▾"}
+.ach-more[open] summary{margin-bottom:10px}
+.ach-more>div{display:flex;flex-direction:column;gap:14px}
 .ach.on .ach-e{filter:none;opacity:1}
 .ach.on b{color:var(--ink)}
 .ach .ach-d2{display:none} .ach.tip .ach-d1{display:none} .ach.tip .ach-d2{display:block}
@@ -354,7 +397,7 @@ details summary{cursor:pointer;font-weight:600}
 "use strict";
 /* Дані лежать у data.json поруч зі сторінкою. Редагування: GitHub-токен зберігається лише в цьому браузері. */
 var S = {v:1,players:[],games:[]};
-var MON = ["січ","лют","бер","кві","тра","чер","лип","сер","вер","жов","лис","гру"];
+var MON = ["січ","лют","бер","кві","тра","чер","лип","сер","вер","жов","лис","груд"];
 var MONG = ["січня","лютого","березня","квітня","травня","червня","липня","серпня","вересня","жовтня","листопада","грудня"];
 var POS = [["gk","Воротар"],["lb","Лівий захисник"],["rb","Правий захисник"],["cb","Центральний захисник"],["cm","Півзахисник"],["dm","Опорний півзахисник"],["am","Атакувальний півзахисник"],["st","Нападник"],["lw","Лівий вінгер"],["rw","Правий вінгер"]];
 /* Стандартні налаштування оплати й тексти бота. Бот (worker/src/core.js) читає цей блок з index.html, тож він має лишатися валідним JSON між маркерами. */
@@ -572,16 +615,17 @@ var WX = (/*WX*/function(){
   }
   /* значення години рядками (таблиця бота й смужка сайту) */
   function cell(r){
-    return {hour:pad2(r.hour),icon:r.icon,t:deg(r.t),app:r.app==null?"—":deg(r.app),mm:r.mm==null?"—":mm1(r.mm),pp:r.pp==null?"—":r.pp+"%",
+    return {hour:pad2(r.hour),icon:r.icon,t:deg(r.t),app:r.app==null?"—":deg(r.app),mm:r.mm==null?"—":mm1(r.mm,1),pp:r.pp==null?"—":r.pp+"%",
       wind:r.wind==null?"—":String(Math.round(r.wind)),warn:r.warn,game:false};
   }
   function cells(r){return r.rows.map(function(x){var c=cell(x);c.game=x.hour>=r.startH&&x.hour<=r.endH;return c;});}
   function padS(s,n){s=String(s);while(s.length<n)s=" "+s;return s;}
-  /* моноширинна таблиця: шапка + рядок на годину; ширина 30 (+ « ⚠️») */
+  /* моноширинна таблиця: шапка + рядок на годину; ширина 27 + іконка в кінці (+ « ⚠️») — ширина емодзі різна на платформах,
+     тож вона не зсуває числові колонки */
   function hourly(r){
-    return ["год   "+padS("°",4)+" "+padS("відч.",5)+" "+padS("мм",4)+" "+padS("%",4)+" м/с"].concat(r.rows.map(function(x){
+    return ["год"+padS("°",4)+" "+padS("відч.",5)+" "+padS("мм",4)+" "+padS("ймов",4)+" м/с"].concat(r.rows.map(function(x){
       var c=cell(x);
-      return c.hour+" "+c.icon+" "+padS(c.t,4)+" "+padS(x.app==null?"—":"("+c.app.replace("°","")+")",5)+" "+padS(c.mm,4)+" "+padS(c.pp,4)+" "+padS(c.wind,3)+(c.warn?" ⚠️":"");
+      return c.hour+" "+padS(c.t,4)+" "+padS(x.app==null?"—":"("+c.app.replace("°","")+")",5)+" "+padS(c.mm,4)+" "+padS(c.pp,4)+" "+padS(c.wind,3)+" "+c.icon+(c.warn?" ⚠️":"");
     }));
   }
   function footer(r,upd){return "Оновлено "+(upd||"")+(r.used.length?" · "+r.used.join(", "):"");}
@@ -1071,7 +1115,7 @@ function inSeason(g){return ST.inSeason(g,curSeason());}
 function sortedGames(list){return list.slice().sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0;});}
 function fmtDate(d){var p=d.split("-");return {day:+p[2],mon:MON[+p[1]-1],year:p[0]};}
 function pctS(x){return Math.round(x*100)+"%";}
-function sgn(x){var v=Math.round(x*10)/10;return (v>0?"+":"")+v.toFixed(1);}
+function sgn(x){var v=Math.round(x*10)/10;return ((v>0?"+":"")+v.toFixed(1)).replace(".",",");}
 /* Elo: зміна цілим числом зі знаком (−0 → 0) */
 function eloD(x){return ST.eloSign(x);}
 function eloCls(x){var v=Math.round(x);return v>0?"pos":v<0?"neg":"";}
@@ -1168,7 +1212,7 @@ function board(games){
     '<div class="mid"><b class="num">'+d+'</b>нічиїх</div>'+
     '<div class="side b"><span class="lbl">Сині</span><span class="big num">'+b+'</span></div>'+
     '<div class="bar" aria-hidden="true"><i style="width:'+(n?y/n*100:0)+'%;background:var(--yel)"></i><i style="width:'+(n?d/n*100:0)+'%;background:var(--draw)"></i><i style="width:'+(n?b/n*100:0)+'%;background:var(--blu)"></i></div>'+
-    '<div class="facts"><span>Ігор: <b class="num">'+n+'</b></span><span>Голів за гру: <b class="num">'+(n?(goals/n).toFixed(1):"—")+'</b></span>'+
+    '<div class="facts"><span>Ігор: <b class="num">'+n+'</b></span><span>Голів за гру: <b class="num">'+(n?(goals/n).toFixed(1).replace(".",","):"—")+'</b></span>'+
     '<span>Остання гра: <b class="num">'+lastTxt+'</b></span>'+nextLine()+bdayLine()+'</div>'+
   '</section>';
 }
@@ -1206,7 +1250,7 @@ function chartBlock(games){
   function b(k,t){return '<button class="chip" data-chart="'+k+'" aria-pressed="'+(ui.chart===k)+'">'+t+'</button>';}
   return '<section class="panel pad stack chart" aria-label="Хід сезону"><div class="ch-head"><h2 class="h">Хід '+(curSeason()==="all"?"усіх ігор":"сезону")+'</h2>'+
     '<div class="chips" role="group" aria-label="Що показати">'+b("w","Перемоги")+b("g","Голи")+'</div></div>'+
-    '<div class="ch-leg"><span><i style="background:var(--yel)"></i>Жовті</span><span><i style="background:var(--blu)"></i>Сині</span></div>'+
+    '<div class="ch-leg"><span><i style="background:var(--yel-text)"></i>Жовті</span><span><i style="background:var(--blu)"></i>Сині</span></div>'+
     '<div class="ch-plot">'+chartSvg(games,W)+'</div></section>';
 }
 /* після render і при зміні ширини: перемалювати під справжню ширину контейнера (текст не масштабується) */
@@ -1221,7 +1265,7 @@ function chartShow(i){
   var cs=g.querySelectorAll("circle"); cs[0].setAttribute("cx",x); cs[0].setAttribute("cy",CH.Yy[i]); cs[1].setAttribute("cx",x); cs[1].setAttribute("cy",CH.Yb[i]);
   var f=fmtDate(p.g.date), u=ui.chart==="g"?"голів":"перемог";
   tip.innerHTML='<b>'+f.day+' '+f.mon+' '+f.year+'</b> · <b class="num">'+esc(p.g.sy)+':'+esc(p.g.sb)+'</b><br>'+
-    '<span class="sw" style="background:var(--yel)"></span>Жовті <b class="num">'+p.y+'</b> · <span class="sw" style="background:var(--blu)"></span>Сині <b class="num">'+p.b+'</b> '+u;
+    '<span class="sw" style="background:var(--yel-text)"></span>Жовті <b class="num">'+p.y+'</b> · <span class="sw" style="background:var(--blu)"></span>Сині <b class="num">'+p.b+'</b> '+u;
   tip.hidden=false;
   /* збоку від перехрестя (у лівій половині — праворуч, у правій — ліворуч), щоб не закривати точки */
   var bw=box.clientWidth, px=x*bw/CH.W, tw=tip.offsetWidth, left=px<bw/2?px+12:px-12-tw;
@@ -1265,36 +1309,42 @@ function ratingView(games){
   var main=gated?rows.filter(function(p){return p.g>=minG;}):rows, low=gated?rows.filter(function(p){return p.g<minG;}):[];
   function th(key,label,title){return '<th class="'+(k===key?"on":"")+'"><button data-sort="'+key+'" title="'+title+'">'+label+(k===key?(d<0?" ↓":" ↑"):"")+'</button></th>';}
   function row(p,i,isLow){
-    var form=p.seq.slice(-5).map(function(r){return '<span class="'+r+'" title="'+(r==="w"?"Перемога":r==="l"?"Поразка":"Нічия")+'"></span>';}).join("");
+    var form=resDots(p.seq.slice(-5));
     var h='<tr class="p'+(isLow?" low":"")+'" data-open="'+p.id+'" tabindex="0" aria-expanded="'+(ui.open===p.id)+'"><td>'+(isLow?"·":i+1)+'</td><td class="name">'+esc(pname(p.id))+'</td>'+
       '<td>'+p.g+'</td><td>'+p.w+'–'+p.d+'–'+p.l+'</td><td>'+(p.w*3+p.d)+'</td>'+
       '<td><span class="pct"><i><s style="width:'+(p.pct*100)+'%"></s></i>'+pctS(p.pct)+'</span></td>'+
       '<td class="'+(p.gd>0.05?"pos":p.gd<-0.05?"neg":"")+'">'+sgn(p.gd)+'</td>'+
       '<td>'+Math.round(p.el.r)+(season!=="all"?' <small class="'+eloCls(p.el.d)+'">· '+eloD(p.el.d)+'</small>':'')+'</td>'+
       '<td'+(p.lion?'':' class="z0"')+'>'+p.lion+'</td>'+
-      '<td><span class="form">'+form+'</span></td><td>'+pctS(p.att)+'</td></tr>';
+      '<td>'+form+'</td><td>'+pctS(p.att)+'</td></tr>';
     if(ui.open===p.id)h+='<tr class="det"><td colspan="11">'+detail(p,data,games)+'<p style="margin:12px 0 0"><a class="more" href="#'+esc(p.id)+'">Повний профіль →</a></p></td></tr>';
     return h;
   }
   var body=main.map(function(p,i){return row(p,i,false);}).join("");
-  if(low.length)body+='<tr class="sep"><td colspan="11">Менше '+minG+' ігор: у рейтингу за %, +/− і Elo не враховуються</td></tr>'+low.map(function(p,i){return row(p,i,true);}).join("");
-  return '<div class="panel"><div class="tbl-wrap"><table><thead><tr><th>#</th>'+th("name","Гравець","За імʼям")+th("g","І","Ігор")+'<th title="Перемоги–нічиї–поразки">В–Н–П</th>'+th("pts","Оч","3 за перемогу, 1 за нічию")+th("pct","%В","Відсоток перемог")+th("gd","+/−","Різниця мʼячів команди за гру")+th("elo","Elo",season==="all"?"Рейтинг Elo (усі стартують з 1000)":"Рейтинг Elo на кінець сезону · зміна за сезон")+th("lion","🦁","Лев матчу: скільки разів гравця обирали найкращим")+'<th>Форма</th>'+th("att","Відв.","Відвідуваність сезону")+'</tr></thead><tbody>'+body+'</tbody></table></div></div>'+
+  if(low.length)body+='<tr class="sep"><td colspan="11"><span class="sepc">Менше '+minG+' ігор — не враховуються в рейтингу за %В, +/− і Elo</span></td></tr>'+low.map(function(p,i){return row(p,i,true);}).join("");
+  return '<div class="panel"><div class="tbl-box"><div class="tbl-wrap"><table><thead><tr><th>#</th>'+th("name","Гравець","За імʼям")+th("g","І","Ігор")+'<th title="Перемоги–нічиї–поразки">В–Н–П</th>'+th("pts","Оч","3 за перемогу, 1 за нічию")+th("pct","%В","Відсоток перемог")+th("gd","+/−","Різниця мʼячів команди за гру")+th("elo","Elo",season==="all"?"Рейтинг Elo (усі стартують з 1000)":"Рейтинг Elo на кінець сезону · зміна за сезон")+th("lion","🦁","Лев матчу: скільки разів гравця обирали найкращим")+'<th>Форма</th>'+th("att","Відв.","Відвідуваність сезону")+'</tr></thead><tbody>'+body+'</tbody></table></div></div></div>'+
     pairsView(data);
 }
 
+/* форма: кружечки з літерами В/Н/П (не лише колір); контейнер — role="img" з підписом */
+var RES_L={w:"В",d:"Н",l:"П"}, RES_N={w:"Перемога",d:"Нічия",l:"Поразка"};
+function resDots(seq,cls){
+  return '<span class="'+(cls||"form")+'" role="img" aria-label="Форма: '+seq.map(function(r){return RES_L[r];}).join(" ")+'">'+
+    seq.map(function(r){return '<span class="'+r+'" title="'+RES_N[r]+'" aria-hidden="true">'+RES_L[r]+'</span>';}).join("")+'</span>';
+}
 function detail(p,data,games){
   var mt=ST.mates(data,p.id), best=mt.best, worst=mt.worst;
   function ml(list){return list.length?list.map(function(m){return '<div class="mate"><span>'+esc(pname(m.id))+'</span><span>'+m.w+' з '+m.g+' · '+pctS(m.pct)+'</span></div>';}).join(""):'<div class="note">Замало спільних ігор</div>';}
   var gm={}; games.forEach(function(g){var m=g.date.slice(0,7);gm[m]=(gm[m]||0)+1;});
   var ms=Object.keys(gm).sort();
   var bars=ms.map(function(m){var v=p.months[m]||0;return '<div title="'+v+' з '+gm[m]+'"><i style="height:'+Math.round(v/gm[m]*40)+'px"></i>'+MON[+m.slice(5)-1]+'</div>';}).join("");
-  var seq=p.seq.slice(-15).map(function(r){return '<span class="'+r+'"></span>';}).join("");
+  var seq=resDots(p.seq.slice(-15),"seq");
   var cur=p.cur.n>1?(p.cur.r==="w"?p.cur.n+" перемог поспіль":p.cur.r==="l"?p.cur.n+" поразок поспіль":p.cur.n+" нічиїх поспіль"):"—";
   return '<div class="det-grid">'+
     '<div><h4>Найкраще разом</h4>'+ml(best)+'</div>'+
     '<div><h4>Найгірше разом</h4>'+ml(worst)+'</div>'+
     '<div><h4>Відвідуваність по місяцях</h4><div class="months">'+bars+'</div></div>'+
-    '<div><h4>Останні ігри</h4><div class="seq">'+seq+'</div><p class="note">Зараз: '+cur+' · Найдовша серія перемог: '+p.bestStreak+'</p></div>'+
+    '<div><h4>Останні ігри</h4>'+seq+'<p class="note">Зараз: '+cur+' · Найдовша серія перемог: '+p.bestStreak+'</p></div>'+
   '</div>';
 }
 
@@ -1542,14 +1592,14 @@ function profileView(id){
     '<div class="mate"><span>Зараз</span><span>'+car.g+' '+plural(car.g,["гра","гри","ігор"])+' · '+car.w+' '+plural(car.w,["перемога","перемоги","перемог"])+'</span></div>'+
     ms(car.g,["та гра"])+ms(car.w,["та перемога"]):'<div class="note">Ще не грав</div>')+'</div>';
 
-  if(!s)return head+'<div class="panel pad stack"><h2 class="h">'+sl+'</h2><p class="note">У цьому періоді ще не грав.</p>'+(P.elo.played?'<div class="tiles">'+eloTiles(P)+'</div>':'')+'<div class="det-grid">'+miles+'</div></div>'+achBlock(id);
+  if(!s)return head+'<div class="panel pad stack"><h2 class="h">'+sl+'</h2><p class="note">У цьому періоді ще не грав.</p>'+(P.elo.played?'<div class="keys one">'+eloKey(P)+'</div>':'')+'<div class="det-grid">'+miles+'</div></div>'+achBlock(id);
 
   /* плитки */
   var R=P.rank, rk=R.rk, rp=R.rp, mg=R.mg;
-  function tile(l,v,sm){return '<div class="tile"><span class="tl">'+l+'</span><b class="num">'+v+'</b>'+(sm?' <small>'+sm+'</small>':'')+'</div>';}
-  var tiles='<div class="tiles">'+tile("Ігор",s.g)+tile("В–Н–П",s.w+"–"+s.d+"–"+s.l)+tile("Очки",ST.pts(s))+tile("%В",pctS(s.pct))+
-    tile("+/− за гру",'<span class="'+(s.gd>0.05?"pos":s.gd<-0.05?"neg":"")+'">'+sgn(s.gd)+'</span>')+tile("Відвідув.",pctS(s.att))+
-    tile("Місце, очки",rk,"з "+R.of)+tile("Місце, %В",rp||"—",rp?"з "+R.el:"від "+mg+" ігор")+eloTiles(P)+(P.lions?tile("Лев матчу","🦁 ×"+P.lions):'')+'</div>';
+  var tiles='<div class="keys">'+keyTile("Очки",ST.pts(s),"",ordN(rk)+" місце з "+R.of)+
+    keyTile("%В",pctS(s.pct),"",rp?ordN(rp)+" місце з "+R.el:"місце — від "+mg+" ігор")+eloKey(P)+'</div>'+
+    '<p class="pline num"><b>'+s.g+'</b> '+plural(s.g,["гра","гри","ігор"])+' · <b>'+s.w+'–'+s.d+'–'+s.l+'</b> · +/− <b class="'+(s.gd>0.05?"pos":s.gd<-0.05?"neg":"")+'">'+sgn(s.gd)+'</b> за гру · відвідуваність <b>'+pctS(s.att)+'</b>'+
+    (P.lions?' · 🦁 <b>×'+P.lions+'</b>':'')+'</p>';
 
   /* кольори, суперники */
   function tl(lbl,c,t){return '<div class="mate"><span><span class="dotc '+c+'"></span>'+lbl+'</span><span>'+(t.g?t.g+' · '+t.w+'–'+t.d+'–'+t.l+' · '+pctS(t.w/t.g):'—')+'</span></div>';}
@@ -1580,22 +1630,37 @@ function achBlock(id){
       return '<button class="ach on" data-ach="1" title="'+esc(a.desc)+'" aria-label="'+esc(a.name+": "+a.desc+", "+f.day+" "+f.mon+" "+f.year)+'"><span class="ach-e">'+a.emoji+'</span><span><b>'+esc(a.name)+'</b><small class="ach-d1">'+f.day+' '+f.mon+' '+f.year+'</small><small class="ach-d2">'+esc(a.desc)+'</small></span></button>';}
     return '<div class="ach" title="'+esc(a.desc)+'"><span class="ach-e">'+a.emoji+'</span><span><b>'+esc(a.name)+'</b><small>'+esc(a.desc)+(x&&x.left!=null?' · ще '+x.left:'')+'</small></span></div>';
   }
-  var cats=ACH.CATS.map(function(c){
-    return '<div><h4 class="ach-cat">'+c[1]+'</h4><div class="ach-grid">'+ACH.LIST.filter(function(a){return a.cat===c[0];}).map(badge).join("")+'</div></div>';
-  }).join("");
-  return '<div class="panel pad stack"><div><h2 class="h">Досягнення <span class="ach-n num">'+n+'/'+ACH.LIST.length+'</span></h2><p class="sub">За весь час · натисни на здобуте, щоб побачити умову</p></div>'+cats+'</div>';
+  /* найближчі нездобуті — за часткою виконаного (cur/need), за рівності — менше лишилось */
+  var rest=ACH.LIST.filter(function(a){return !got[a.id];});
+  var near=rest.map(function(a){var x=pr[a.id]||{};return {a:a,r:x.need?(x.cur||0)/x.need:0,left:x.left==null?1e9:x.left};})
+    .filter(function(o){return o.r>0;}).sort(function(x,y){return y.r-x.r||x.left-y.left;}).slice(0,3).map(function(o){return o.a;});
+  var nearIds={}; near.forEach(function(a){nearIds[a.id]=1;});
+  var other=rest.filter(function(a){return !nearIds[a.id];});
+  function cats(list){
+    return ACH.CATS.map(function(c){
+      var items=list.filter(function(a){return a.cat===c[0];}); if(!items.length)return "";
+      return '<div><h4 class="ach-cat">'+c[1]+'</h4><div class="ach-grid">'+items.map(badge).join("")+'</div></div>';
+    }).join("");
+  }
+  var earned=ACH.LIST.filter(function(a){return got[a.id];});
+  return '<div class="panel pad stack"><div><h2 class="h">Досягнення <span class="ach-n num">'+n+'/'+ACH.LIST.length+'</span></h2><p class="sub">За весь час'+(n?' · натисни на здобуте, щоб побачити умову':'')+'</p></div>'+
+    (n?cats(earned):'<p class="note">Ще немає досягнень</p>')+
+    (near.length?'<div><h4 class="ach-cat">Найближчі</h4><div class="ach-grid">'+near.map(badge).join("")+'</div></div>':'')+
+    (other.length?'<details class="ach-more"><summary>Ще не здобуто ('+other.length+')</summary><div>'+cats(other)+'</div></details>':'')+'</div>';
 }
 
-/* плитки Elo профілю: поточний рейтинг, зміна за період (і рейтинг на його кінець, якщо період не останній), місце за Elo */
-function eloTiles(P){
-  function tile(l,v,sm){return '<div class="tile"><span class="tl">'+l+'</span><b class="num">'+v+'</b>'+(sm?' <small>'+sm+'</small>':'')+'</div>';}
-  var e=P.elo, p=e.p, rk=e.rank, h=tile("Elo зараз",Math.round(e.cur));
-  if(p){
-    var end=Math.round(p.r)!==Math.round(e.cur)?"на кінець "+Math.round(p.r):P.season==="all"?"від 1000":"";
-    h+=tile(P.season==="all"?"Elo, весь час":"Elo, сезон",'<span class="'+eloCls(p.d)+'">'+eloD(p.d)+'</span>',end);
-    h+=tile("Місце, Elo",rk.rk||"—",rk.rk?"з "+rk.of:"від "+rk.mg+" ігор");
-  }
-  return h;
+/* головна плитка профілю: підпис, велике число, дрібна зміна поруч, рядок під ним */
+function keyTile(l,v,chg,sm){return '<div class="key"><span class="tl">'+l+'</span><b class="num">'+v+(chg?'<small>'+chg+'</small>':'')+'</b>'+(sm?'<small>'+sm+'</small>':'')+'</div>';}
+/* місце (середній рід): 1-е, 2-е, 3-є, 13-е, 23-є */
+function ordN(n){return n+(n%10===3&&n%100!==13?"-є":"-е");}
+/* плитка Elo: рейтинг на кінець періоду (для поточного — зараз), зміна за період, місце за Elo; без ігор у періоді — поточний */
+function eloKey(P){
+  var e=P.elo, p=e.p, rk=e.rank;
+  if(!e.played)return "";
+  if(!p)return keyTile("Elo",Math.round(e.cur),"","зараз");
+  var end=Math.round(p.r), now=Math.round(e.cur);
+  return keyTile("Elo",end,'<span class="'+eloCls(p.d)+'">'+eloD(p.d)+'</span>',
+    (rk.rk?ordN(rk.rk)+" місце з "+rk.of:"місце — від "+rk.mg+" ігор")+(end!==now?" · зараз "+now:""));
 }
 
 /* profile edit (редактор) */
@@ -1947,11 +2012,27 @@ function render(){
     (SET().testMode?'<div class="testbar" role="status">Режим тесту увімкнено</div>':'')+
     '<header class="top"><h1 class="brand"><span class="dot" aria-hidden="true"></span>Пʼятниця 5×5</h1>'+(editor?'<button class="btn" data-act="new-game">+ Гра</button>':'')+'</header>'+
     (prof||["gen","players","bal","settings"].indexOf(ui.tab)>=0?"":board(games)+chartBlock(games)+wxBlock())+
-    (prof||["gen","players","bal","settings"].indexOf(ui.tab)<0?'<div class="row"><div class="chips" role="group" aria-label="Сезон">'+seasons+'</div></div>':"")+
-    '<nav class="tabs" role="tablist">'+tabs.map(function(t){return '<button class="tab" role="tab" data-tab="'+t[0]+'" aria-selected="'+(curTab===t[0])+'">'+t[1]+'</button>';}).join("")+'</nav>'+
+    '<div class="navbar">'+(prof||["gen","players","bal","settings"].indexOf(ui.tab)<0?'<div class="chips" role="group" aria-label="Сезон">'+seasons+'</div>':"")+
+    '<nav class="tabs" role="tablist">'+tabs.map(function(t){return '<button class="tab" role="tab" data-tab="'+t[0]+'" aria-selected="'+(curTab===t[0])+'">'+t[1]+'</button>';}).join("")+'</nav></div>'+
     body+foot()+'</div>'+formView()+loginView()+peditView();
-  fitChart();
+  fitChart(); wxToGame(); edges();
 }
+/* H2: смужку погоди прокрутити так, щоб години гри були посередині */
+function wxToGame(){
+  var st=document.querySelector(".wx-strip"); if(!st)return;
+  var g=st.querySelectorAll(".wx-c.game"); if(!g.length)return;
+  var a=g[0], b=g[g.length-1], w=b.offsetLeft+b.offsetWidth-a.offsetLeft;
+  st.scrollLeft=Math.max(0,a.offsetLeft-Math.max(0,(st.clientWidth-w)/2));
+}
+/* гортані вбік блоки: класи sl/sr (таблиця — тінь) і fl/fr (смужка погоди — затухання), коли ліворуч/праворуч є сховане */
+function edgeOf(box,sc,l,r){var x=sc.scrollLeft, more=sc.scrollWidth-sc.clientWidth;box.classList.toggle(l,x>2);box.classList.toggle(r,x<more-2);}
+function edges(){
+  Array.prototype.forEach.call(document.querySelectorAll(".tbl-box"),function(b){edgeOf(b,b.firstChild,"sl","sr");});
+  Array.prototype.forEach.call(document.querySelectorAll(".wx-strip"),function(st){edgeOf(st,st,"fl","fr");});
+}
+/* H1: при зміні вкладки — якщо панель уже прилипла, лишити її вгорі (початок вмісту), а не кидати на табло */
+function navTop(){var n=document.querySelector(".navbar"); if(!n)return 0; var p=n.previousElementSibling; return p?p.getBoundingClientRect().bottom+window.pageYOffset+16:0;}
+function tabScroll(stuck){if(stuck)window.scrollTo(0,navTop());else window.scrollTo(0,0);}
 function foot(){
   return '<footer class="foot"><span>Дані: data.json у репозиторії</span>'+
     (editor?'<button data-act="logout">Вийти з режиму редактора</button>':'<button data-act="login">Увійти як редактор</button>')+'</footer>';
@@ -1968,7 +2049,7 @@ app.addEventListener("click",function(e){
   if(ds.season){ui.season=ds.season;ui.open=null;render();return;}
   if(ds.chart){ui.chart=ds.chart;render();return;}
   if(ds.ach){t.classList.toggle("tip");return;}
-  if(ds.tab){if(ui.tab==="settings")readSets(); ui.tab=ds.tab;ui.manage=false;ui.preview=null;ui.previewG=null;clearHash();render();window.scrollTo(0,0);return;}
+  if(ds.tab){if(ui.tab==="settings")readSets(); var stuck=window.pageYOffset>navTop()-1; ui.tab=ds.tab;ui.manage=false;ui.preview=null;ui.previewG=null;clearHash();render();tabScroll(stuck);return;}
   if(ds.remind){remindNow(ds.remind);return;}
   if(ds.unlink){unlinkBot(ds.unlink);return;}
   if(ds.ann){var an=ds.ann.split("|");announceGame(an[0],an[1]);return;}
@@ -2033,7 +2114,8 @@ app.addEventListener("click",function(e){
 app.addEventListener("pointermove",function(e){chartAt(e);});
 app.addEventListener("pointerdown",function(e){if(!chartAt(e))chartHide();});
 app.addEventListener("pointerout",function(e){var svg=e.target.closest&&e.target.closest(".chart svg");if(svg&&e.pointerType==="mouse"&&!(e.relatedTarget&&svg.contains(e.relatedTarget)))chartHide();});
-var fitT=null; window.addEventListener("resize",function(){clearTimeout(fitT);fitT=setTimeout(fitChart,120);});
+var fitT=null; window.addEventListener("resize",function(){clearTimeout(fitT);fitT=setTimeout(function(){fitChart();edges();},120);});
+document.addEventListener("scroll",function(e){var t=e.target; if(t&&t.classList&&(t.classList.contains("tbl-wrap")||t.classList.contains("wx-strip")))edges();},true);
 app.addEventListener("keydown",function(e){
   if((e.key==="Enter"||e.key===" ")&&e.target.dataset&&e.target.dataset.open){e.preventDefault();e.target.click();}
   if(e.key==="Escape"&&(ui.form||ui.login||ui.pedit)){ui.form=null;ui.login=null;ui.pedit=null;render();}

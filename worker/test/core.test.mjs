@@ -341,7 +341,7 @@ test("webhook: /weather — картка гри й таблиця 15–23 у HTM
     assert.match(L[0], /^🌦 Погода · пт, \d\d\.\d\d( · .+)?$/);
     assert.deepEqual(L.slice(1, 5), ["🕘 Гра 21:00–22:30 ☁️", "🌡 +5°, відчувається +2°", "✅ На гру сухо · " + pp, "💨 3 м/с, пориви до 7"]);
     assert.ok(L[5].startsWith("<pre>год "));
-    assert.equal(L[6], "15 ☁️  +5°  (+2)  0.0  " + pp + "   3");
+    assert.equal(L[6], "15  +5°  (+2)  0,0  " + pp + "   3 ☁️");
     assert.match(L.at(-1), /^Оновлено \d\d:\d\d · ICON-EU, ECMWF, UKMO$/);
     assert.ok(L.at(-2).endsWith("</pre>"));
   }

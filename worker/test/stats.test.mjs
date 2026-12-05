@@ -48,7 +48,7 @@ test("картка: сезон за замовчуванням, усі розд�
     "🏆 1-е за очками · 1-е за %В",
     "📈 Elo <b>1033</b> (+15) · 3-й",
     "Ігор <b>4</b> · <b>2–1–1</b> · <b>7</b> очок",
-    "Перемог <b>50%</b> · +/− <b>+0.5</b>",
+    "Перемог <b>50%</b> · +/− <b>+0,5</b>",
     "Відвідуваність <b>100%</b>",
     "",
     "<b>Форма</b>  🟥⬜🟩🟩",
@@ -59,7 +59,8 @@ test("картка: сезон за замовчуванням, усі розд�
     "20.03  🔵 3:1 +18",
     "13.03  🟡 5:5 0",
     "",
-    "<b>Кольори</b>  🟡 <b>0–1–1</b>  ·  🔵 <b>2–0–0</b>",
+    "🟡 За жовтих: <b>0–1–1</b> (0%)",
+    "🔵 За синіх: <b>2–0–0</b> (100%)",
     "",
     "<b>Суперники</b>",
     "💪 Гліб 2/3 · Дана 2/3",
@@ -72,15 +73,16 @@ test("картка: сезон за замовчуванням, усі розд�
   ].join("\n"));
   assert.ok(!r.text.includes("😬") && !r.text.includes("http"), "розділ без даних не показується; сирого посилання немає");
   assert.ok(r.text.split("\n").every((l) => l.replace(/<\/?b>/g, "").length <= 40));
+  assert.ok(r.text.split("\n").filter((l) => /^(🟡|🔵) За /.test(l)).every((l) => l.replace(/<\/?b>/g, "").length <= 32), "рядки кольорів ≤ 32");
   assert.deepEqual(kbRows(r.kb), [["st:p1:2025", "st:p1:2026", "st:p1:all"], [SITE + "#p1"], ["st:l"]]);
   assert.deepEqual(r.kb.inline_keyboard.map((row) => row.map((b) => b.text)), [["2025", "• 2026", "Весь час"], ["🌐 Профіль на сайті"], ["← Інший гравець"]]);
   assert.equal(r.kb.inline_keyboard[1][0].callback_data, undefined, "кнопка сайту — URL");
 });
 
 test("картка: «—» для кольору без ігор; весь час проти сезону; без сайту — без кнопки профілю", () => {
-  assert.match(stats.card(C0(), "p4", "2026").text, /<b>Кольори<\/b>  🟡 <b>\d+–\d+–\d+<\/b>  ·  🔵 <b>/);
+  assert.match(stats.card(C0(), "p4", "2026").text, /🟡 За жовтих: <b>\d+–\d+–\d+<\/b> \(\d+%\)\n🔵 За синіх: <b>/);
   const only = fixture(); only.games = only.games.filter((x) => x.date !== "2026-03-06" && x.date !== "2026-03-13");
-  assert.match(stats.card(C0(only), "p1", "2026").text, /<b>Кольори<\/b>  🟡 —  ·  🔵 <b>2–0–0<\/b>/);
+  assert.match(stats.card(C0(only), "p1", "2026").text, /🟡 За жовтих: —\n🔵 За синіх: <b>2–0–0<\/b> \(100%\)/);
   const all = stats.card(C0(), "p1", "all").text.split("\n");
   assert.deepEqual(all.slice(0, 2), ["📊 <b>Аня</b> · #8", "Весь час"]);
   assert.equal(all[4], "📈 Elo <b>1033</b> · 3-й", "весь час — без зміни");

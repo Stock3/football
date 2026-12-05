@@ -183,7 +183,7 @@ test("погода: ⚠️ лише коли моделі розходяться
   assert.equal(flag([0.05, 2, 2]), true, "сліди — це сухо");
   const t = core.weatherReply(ctx(), det((m, h) => (h === 16 && m === "ukmo" ? { mm: 3 } : {})), D, ens());
   assert.ok(t.endsWith("\n" + WX.LEGEND));
-  assert.match(t, /\n16 ☁️ +\+5° +\(\+2\) +0\.0 +0% +3 ⚠️\n/);
+  assert.match(t, /\n16 +\+5° +\(\+2\) +0,0 +0% +3 ☁️ ⚠️\n/);
   assert.ok(!core.weatherReply(ctx(), det(), D, ens()).includes("⚠️"), "без ⚠️ — без легенди");
 });
 
@@ -193,13 +193,15 @@ test("погода: відповідь бота — шапка, картка, <p
   const pre = t.match(/<pre>([\s\S]*)<\/pre>/)[1].split("\n"), out = t.replace(/<pre>[\s\S]*<\/pre>\n/, "").split("\n");
   assert.deepEqual(out, ["🌦 Погода · пт, 11.12 · Чернівці", "🕘 Гра 21:00–22:30 🌨", "🌡 +1°, відчувається −3°", "🌨 Сніг на гру: 0,4 мм · 40%",
     "💨 6 м/с, пориви до 11", "⚠️ Може бути слизько", "Оновлено 19:05 · ICON-EU, ECMWF, UKMO"]);
-  assert.equal(pre[0], "год      ° відч.   мм    % м/с");
+  assert.equal(pre[0], "год   ° відч.   мм ймов м/с");
   assert.equal(pre.length, 10);
-  assert.equal(pre[7], "21 🌨  +1°  (−3)  0.2  40%   6");
-  assert.equal(pre[9], "23 ☁️ −12° (−19)  0.0  40%  12");
+  assert.equal(pre[7], "21  +1°  (−3)  0,2  40%   6 🌨");
+  assert.equal(pre[9], "23 −12° (−19)  0,0  40%  12 ☁️");
   assert.ok(pre.slice(1).every((l, i) => l.startsWith(String(15 + i))));
-  const widths = new Set(pre.map(width));
-  assert.deepEqual([...widths], [30], "таблиця вирівняна");
+  /* числові колонки — однакової ширини 27 у шапці й рядках (без емодзі), іконка — після них */
+  const widths = new Set([pre[0], ...pre.slice(1).map((l) => l.slice(0, 27))].map(width));
+  assert.deepEqual([...widths], [27], "таблиця вирівняна");
+  assert.ok(pre.slice(1).every((l) => !/\p{Extended_Pictographic}/u.test(l.slice(0, 27)) && l[27] === " "), "іконка в кінці рядка");
   for (const l of out.slice(0, -1)) assert.ok(width(l) <= 32, l + " — " + width(l));
 });
 

@@ -120,16 +120,17 @@ export const WX = (/*WX*/function(){
   }
   /* значення години рядками (таблиця бота й смужка сайту) */
   function cell(r){
-    return {hour:pad2(r.hour),icon:r.icon,t:deg(r.t),app:r.app==null?"—":deg(r.app),mm:r.mm==null?"—":mm1(r.mm),pp:r.pp==null?"—":r.pp+"%",
+    return {hour:pad2(r.hour),icon:r.icon,t:deg(r.t),app:r.app==null?"—":deg(r.app),mm:r.mm==null?"—":mm1(r.mm,1),pp:r.pp==null?"—":r.pp+"%",
       wind:r.wind==null?"—":String(Math.round(r.wind)),warn:r.warn,game:false};
   }
   function cells(r){return r.rows.map(function(x){var c=cell(x);c.game=x.hour>=r.startH&&x.hour<=r.endH;return c;});}
   function padS(s,n){s=String(s);while(s.length<n)s=" "+s;return s;}
-  /* моноширинна таблиця: шапка + рядок на годину; ширина 30 (+ « ⚠️») */
+  /* моноширинна таблиця: шапка + рядок на годину; ширина 27 + іконка в кінці (+ « ⚠️») — ширина емодзі різна на платформах,
+     тож вона не зсуває числові колонки */
   function hourly(r){
-    return ["год   "+padS("°",4)+" "+padS("відч.",5)+" "+padS("мм",4)+" "+padS("%",4)+" м/с"].concat(r.rows.map(function(x){
+    return ["год"+padS("°",4)+" "+padS("відч.",5)+" "+padS("мм",4)+" "+padS("ймов",4)+" м/с"].concat(r.rows.map(function(x){
       var c=cell(x);
-      return c.hour+" "+c.icon+" "+padS(c.t,4)+" "+padS(x.app==null?"—":"("+c.app.replace("°","")+")",5)+" "+padS(c.mm,4)+" "+padS(c.pp,4)+" "+padS(c.wind,3)+(c.warn?" ⚠️":"");
+      return c.hour+" "+padS(c.t,4)+" "+padS(x.app==null?"—":"("+c.app.replace("°","")+")",5)+" "+padS(c.mm,4)+" "+padS(c.pp,4)+" "+padS(c.wind,3)+" "+c.icon+(c.warn?" ⚠️":"");
     }));
   }
   function footer(r,upd){return "Оновлено "+(upd||"")+(r.used.length?" · "+r.used.join(", "):"");}

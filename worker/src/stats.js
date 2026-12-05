@@ -15,7 +15,7 @@ const hesc = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").repla
 const kbOf = (rows) => ({ inline_keyboard: rows.map((r) => r.map(([text, data]) => (data.startsWith("url:") ? { text, url: data.slice(4) } : { text, callback_data: data }))) });
 const plural = (n, f) => { const a = n % 10, b = n % 100; return f[a === 1 && b !== 11 ? 0 : a >= 2 && a <= 4 && (b < 10 || b >= 20) ? 1 : 2]; };
 const pctS = (x) => Math.round(x * 100) + "%";
-const sgn = (x) => { const v = Math.round(x * 10) / 10; return (v > 0 ? "+" : "") + v.toFixed(1); };
+const sgn = (x) => { const v = Math.round(x * 10) / 10; return ((v > 0 ? "+" : "") + v.toFixed(1)).replace(".", ","); };
 // місце (середній рід): 1-е, 2-е, 3-є, 23-є, 13-е
 const ord = (n) => n + (n % 10 === 3 && n % 100 !== 13 ? "-є" : "-е");
 // місце (чоловічий рід, «3-й»)
@@ -121,8 +121,9 @@ export function card(C, pid, season0, me) {
       if (tail.length) L.push(tail.join(" · "));
     }
     if (P.last.length) sec("Останні ігри", P.last.map((x) => `${ddmm(x.g.date)}  ${DOT[x.side]} ${x.my}:${x.op}` + (x.lion ? " 🦁" : "") + (x.elo != null ? " " + ST.eloSign(x.elo) : "")));
-    const col = (t) => { const x = s.t[t]; return DOT[t] + " " + (x.g ? B(x.w + "–" + x.d + "–" + x.l) : "—"); };
-    L.push("", B("Кольори") + "  " + col("y") + "  ·  " + col("b"));
+    // «🟡 За жовтих: 15–3–15 (45%)» — кожен колір окремим рядком (≤ 32 символів)
+    const col = (t, lbl) => { const x = s.t[t]; return `${DOT[t]} ${lbl}: ` + (x.g ? `${B(x.w + "–" + x.d + "–" + x.l)} (${pctS(x.w / x.g)})` : "—"); };
+    L.push("", col("y", "За жовтих"), col("b", "За синіх"));
     const foe = (list, k) => list.slice(0, 2).map((q) => `${hesc(nameOf(C, q.id))} ${q[k]}/${q.g}`).join(" · ");
     sec("Суперники", [...(P.foes.beat.length ? ["💪 " + foe(P.foes.beat, "w")] : []), ...(P.foes.lose.length ? ["😬 " + foe(P.foes.lose, "l")] : [])]);
   }
