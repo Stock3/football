@@ -897,6 +897,8 @@ function loadEditor(c){
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function pmap(){var m={};S.players.forEach(function(p){m[p.id]=p;});return m;}
 function pname(id){var p=pmap()[id];return p?p.name:"?";}
+/* як бот звертається до гравця ({name} у текстах): players[].call, інакше імʼя */
+function paddr(id){var p=pmap()[id],c=p&&typeof p.call==="string"?p.call.trim():"";return c||pname(id);}
 /* x — скасована гра: не йде ні в статистику, ні в оплату */
 function played(g){return !g.x&&g.sy!=null&&g.sb!=null&&g.sy!==""&&g.sb!=="";}
 /* усі, хто відмічений у грі: c — «буде» (команда ще невідома), y/b — команди */
@@ -905,7 +907,7 @@ function gameCount(g){return gameIds(g).length+(+g.gy||0)+(+g.gb||0);}
 function gameList(g){var n=(+g.gy||0)+(+g.gb||0);return gameIds(g).map(pname).join(", ")+(n?" + "+n+" "+plural(n,["гість","гості","гостей"]):"");}
 var DAYS=["неділя","понеділок","вівторок","середа","четвер","пʼятниця","субота"];
 function gameVars(g,pid,s){
-  return {name:pid?pname(pid):"Гравець",date:dmon(g.date),day:DAYS[new Date(g.date+"T00:00:00Z").getUTCDay()],time:s.time||"",place:s.place||"",
+  return {name:pid?paddr(pid):"Гравець",date:dmon(g.date),day:DAYS[new Date(g.date+"T00:00:00Z").getUTCDay()],time:s.time||"",place:s.place||"",
     count:gameCount(g),list:gameList(g),site:location.origin+location.pathname};
 }
 /* ---------- погода ---------- */
@@ -1486,6 +1488,7 @@ function peditView(){
   return '<div class="overlay" data-act="close-bg"><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="e-title">'+
     '<div class="row"><h2 class="h" id="e-title">Профіль</h2><button class="edit" data-act="close">Закрити</button></div>'+
     '<label class="field">Імʼя<input type="text" id="e-name" value="'+esc(p.name)+'"></label>'+
+    '<label class="field">Як звертатися<input type="text" id="e-call" maxlength="30" value="'+esc(p.call||"")+'" placeholder="'+esc(p.name)+'"><span class="hint">Так бот звертається до гравця. Порожньо — імʼя. Гравець може змінити сам через «✏️ Редагувати профіль» у боті</span></label>'+
     '<div class="two"><label class="field">Номер<input type="number" inputmode="numeric" min="0" max="99" id="e-num" value="'+(hasNum(p)?esc(p.num):"")+'"></label>'+
     '<label class="field">Зріст, см<input type="number" inputmode="numeric" min="120" max="230" id="e-h" value="'+(p.h?esc(p.h):"")+'"></label></div>'+
     '<p class="warn" id="e-numwarn">'+esc(numWarn(p.id,p.num))+'</p>'+
@@ -1502,8 +1505,9 @@ function peditView(){
 function savePedit(){
   var f=ui.pedit; if(!f)return;
   function v(id){var el=document.getElementById(id);return el?el.value:"";}
-  var name=v("e-name").trim(), num=v("e-num").trim(), h=v("e-h").trim(), bd=v("e-bd"), foot=v("e-foot"), q=v("e-quote").trim();
+  var name=v("e-name").trim(), call=v("e-call").replace(/\s+/g," ").trim(), num=v("e-num").trim(), h=v("e-h").trim(), bd=v("e-bd"), foot=v("e-foot"), q=v("e-quote").trim();
   if(!name){toast("Вкажіть імʼя");return;}
+  if(call.length>30){toast("«Як звертатися» — до 30 символів");return;}
   var phone=v("e-phone").trim(), tgu=v("e-tg").trim().replace(/^(https?:\/\/)?(t\.me\/|telegram\.me\/)/i,"").replace(/^@/,"");
   if(phone&&!/^\+?[\d\s()-]{9,20}$/.test(phone)){toast("Перевірте номер телефону");return;}
   if(tgu&&!/^[A-Za-z0-9_]{5,32}$/.test(tgu)){toast("Telegram: імʼя користувача з 5–32 латинських літер, цифр або _");return;}
@@ -1511,10 +1515,10 @@ function savePedit(){
   if(h!==""&&!(/^\d{3}$/.test(h)&&+h>=120&&+h<=230)){toast("Зріст: від 120 до 230 см");return;}
   if(bd){var b=parseD(bd); if(!b||b>todayD()||b.getFullYear()<1940){toast("Перевірте дату народження");return;}}
   var pos=[v("e-pos1"),v("e-pos2")].filter(function(x,i,a){return x&&a.indexOf(x)===i;});
-  var KEYS=["id","name","active","num","pos","foot","h","bd","quote","phone","tg"];
+  var KEYS=["id","name","call","active","num","pos","foot","h","bd","quote","phone","tg"];
   save(function(){return {v:S.v,games:S.games,players:S.players.map(function(p){
     if(p.id!==f.id)return p;
-    var n={id:p.id,name:name,active:p.active!==false};
+    var n={id:p.id,name:name}; if(call)n.call=call; n.active=p.active!==false;
     if(num!=="")n.num=+num; if(pos.length)n.pos=pos; if(foot)n.foot=foot; if(h!=="")n.h=+h; if(bd)n.bd=bd; if(q)n.quote=q; if(phone)n.phone=phone; if(tgu)n.tg=tgu;
     Object.keys(p).forEach(function(k){if(KEYS.indexOf(k)<0)n[k]=p[k];});
     return n;
@@ -1591,7 +1595,7 @@ function remindNow(pid){
 /* приклад підстановок для прев'ю текстів подяки й нагадування (s — налаштування з форми) */
 function sampleVars(s,kind){
   var rows=balRows(), x=rows[0], p=x?x.p:null, bal=kind==="r"?(x&&x.I.bal<0?x.I.bal:-s.price):(x?x.I.bal+s.price:s.price);
-  return {name:p?p.name:"Гравець",amount:BAL.fmt(s.price),balance:BAL.fmt(bal),date:dmon(todayStr()),site:location.origin+location.pathname};
+  return {name:p?paddr(p.id):"Гравець",amount:BAL.fmt(s.price),balance:BAL.fmt(bal),date:dmon(todayStr()),site:location.origin+location.pathname};
 }
 function splitT(v){return String(v||"").split(/\n\s*---\s*\n/).map(function(x){return x.trim();}).filter(Boolean);}
 var WD=["Пн","Вт","Ср","Чт","Пт","Сб","Нд"];

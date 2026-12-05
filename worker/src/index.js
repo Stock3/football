@@ -9,6 +9,8 @@
 //                   unlink — прибрати привʼязку чату гравця (tg.json), без повідомлення гравцю
 //                   thanks — подяки за нові поповнення балансу
 //                   sync/played — сайт щойно зберіг data.json: звірити опитування, надіслати підсумок гри зі списанням і подяки за поповнення
+//   GET/POST /profile — ✏️ профіль гравця з Telegram Mini App (profile.html): Authorization: tma <initData>; лише редаговані поля
+//                   свого запису (profile.js), коміт «Бот: профіль Імʼя»; CORS — лише SITE_ORIGIN
 //   GET  /setup?key=TG_SECRET — підключити webhook і меню команд
 //   GET  /health  — «ok»
 // Режим тесту (settings.testMode): усі повідомлення гравцям іде адміну (settings.org) з позначкою «👤 для Імʼя:», кнопки в них діють
@@ -17,6 +19,7 @@
 // Секрети: TG_TOKEN, GH_TOKEN, TG_SECRET. Змінні: GH_REPO, GH_BRANCH, SITE_ORIGIN (+ TG_API, GH_API, OM_API — лише для тестів).
 import * as core from "./core.js";
 import * as poll from "./poll.js";
+import * as prof from "./profile.js";
 
 const UA = "friday55-bot";
 const DEF_TTL = 5 * 60e3;
@@ -29,6 +32,7 @@ export default {
       if (url.pathname === "/health") return text("ok");
       if (url.pathname === "/tg" && request.method === "POST") return webhook(request, env, ctx);
       if (url.pathname === "/notify") return notify(request, env);
+      if (url.pathname === "/profile") return profile(request, env);
       if (url.pathname === "/setup" && request.method === "GET") return setup(url, env);
       return text("Not found", 404);
     } catch (e) {
@@ -224,6 +228,52 @@ async function notify(request, env) {
   return json({ ok: true, sent: res.sent, missing: [...(r.missing || []), ...res.failed] }, 200, h);
 }
 
+// ---------- ✏️ профіль гравця (Telegram Mini App) ----------
+// Хто — з initData (перевірка підпису ключем із TG_TOKEN, не старше 24 год) → user.id → гравець через tg.json chats.
+// GET — поточні значення редагованих полів; POST — перевірити й записати лише ці поля свого запису в свіжий data.json
+// одним комітом (ghCommit; конфлікт — перечитати й застосувати ще раз, до 4 спроб). Організатору нічого не надсилається.
+// initData не логується; запити з чужого Origin — 403.
+const PROFILE_MAX_BODY = 8192;
+async function profile(request, env) {
+  const h = cors(request, env), origin = request.headers.get("Origin");
+  if (origin && !h["Access-Control-Allow-Origin"]) return text("Forbidden", 403, h);
+  if (request.method === "OPTIONS") {
+    if (!origin) return text("Forbidden", 403, h);
+    return new Response(null, { status: 204, headers: { ...h, "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Authorization, Content-Type", "Access-Control-Max-Age": "86400" } });
+  }
+  if (request.method !== "GET" && request.method !== "POST") return text("Method not allowed", 405, h);
+  const init = (request.headers.get("Authorization") || "").replace(/^tma\s+/i, "");
+  const v = await prof.verifyInitData(init, env.TG_TOKEN, Date.now());
+  if (!v.ok) return json({ ok: false, error: "Не вдалося перевірити вхід через Telegram. Відкрий форму з бота ще раз." }, 401, h);
+  let body = null;
+  if (request.method === "POST") {
+    const raw = await request.text();
+    if (raw.length > PROFILE_MAX_BODY) return json({ ok: false, error: "Завеликий запит" }, 413, h);
+    try { body = JSON.parse(raw); } catch { return json({ ok: false, error: "Некоректний запит" }, 400, h); }
+  }
+  for (let attempt = 1; ; attempt++) {
+    const [d, t] = await Promise.all([ghRead(env, "data.json"), ghRead(env, "tg.json")]);
+    if (!d) throw new Error("data.json не знайдено");
+    const data = JSON.parse(d.text), tg = t ? JSON.parse(t.text) : {};
+    const pid = prof.pidOf(tg, data, v.user.id);
+    if (!pid) return json({ ok: false, error: "Спершу підключись до бота" }, 403, h);
+    const p = data.players.find((x) => x.id === pid);
+    if (!body) return json({ ok: true, name: p.name, fields: prof.fieldsOf(p) }, 200, h);
+    const r = prof.sanitize(body, p, core.kyiv(new Date()).date);
+    if (Object.keys(r.errors).length) return json({ ok: false, error: "Перевір поля", errors: r.errors }, 400, h);
+    const next = prof.apply(data, pid, r);
+    if (!Object.keys(r.set).length && !r.del.length) return json({ ok: true, saved: false }, 200, h);
+    try {
+      const saved = await ghCommit(env, { "data.json": next }, { "data.json": d.sha }, "Бот: профіль " + p.name);
+      console.log("/profile: " + (saved ? "збережено" : "без змін"));
+      return json({ ok: true, saved }, 200, h);
+    } catch (e) {
+      if (e.conflict && attempt < 4) { console.log(`/profile: конфлікт (${e.reason}), спроба ${attempt + 1}`); continue; }
+      throw e;
+    }
+  }
+}
+
 // ---------- розклад ----------
 async function cron(env) {
   // опитування: автозапуск, «скажу пізніше», нагадування тим, хто мовчить, закриття в час гри
@@ -256,6 +306,7 @@ async function setup(url, env) {
     { command: "topup", description: "Поповнити баланс" },
     { command: "weather", description: "Погода на пʼятницю" },
     { command: "stats", description: "Статистика гравців" },
+    { command: "profile", description: "Мій профіль" },
     { command: "stop", description: "Не писати мені" },
   ] });
   try {

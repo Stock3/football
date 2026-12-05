@@ -8,6 +8,7 @@
 //   st:<pid>:<season>  — картка за роком або «all» (весь час)
 import { ST } from "./st.js";
 import { ACH } from "./ach.js";
+import { profileKb } from "./core.js";
 const hesc = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 // кнопка: [текст, callback_data] або [текст, "url:https://…"]
@@ -44,12 +45,47 @@ export function listKb(C, me) {
   return kbOf(rows);
 }
 
-// Сезони з зіграними іграми (до 3 останніх) + «Весь час»; поточний позначено «•»
-function periodKb(C, pid, season) {
+// Сезони з зіграними іграми (до 3 останніх) + «Весь час»; поточний позначено «•».
+// Своя картка (pid === me) — ще web_app «✏️ Редагувати профіль» (profile.html; без https-сайту — без кнопки)
+function periodKb(C, pid, season, me) {
   const ys = ST.years(C.data.games.filter(ST.played)).slice(-3);
   const mark = (s, t) => (s === season ? "• " + t : t);
   const site = /^https?:\/\/\S+$/.test(C.site || "") ? [[["🌐 Профіль на сайті", "url:" + C.site + "#" + pid]]] : [];
-  return kbOf([[...ys.map((y) => [mark(y, y), `st:${pid}:${y}`]), [mark("all", "Весь час"), `st:${pid}:all`]], ...site, [["← Інший гравець", "st:l"]]]);
+  const kb = kbOf([[...ys.map((y) => [mark(y, y), `st:${pid}:${y}`]), [mark("all", "Весь час"), `st:${pid}:all`]], ...site, [["← Інший гравець", "st:l"]]]);
+  const ed = me && me === pid && profileKb(C);
+  if (ed) kb.inline_keyboard.splice(1, 0, ed.inline_keyboard[0]);
+  return kb;
+}
+
+// Короткий блок профілю під заголовком картки (номер — у заголовку, телефону немає): позиції, нога, зріст, цитата.
+// Рядки до LINE символів: дві позиції, що не влазять в один рядок, — у два; цитата переноситься по словах.
+const POS_NAME = { gk: "Воротар", lb: "Лівий захисник", rb: "Правий захисник", cb: "Центральний захисник", cm: "Півзахисник", dm: "Опорний півзахисник", am: "Атакувальний півзахисник", st: "Нападник", lw: "Лівий вінгер", rw: "Правий вінгер" };
+export const LINE = 32;
+const clen = (s) => [...s].length;
+function wrap(t, n) {
+  const out = [];
+  let cur = "";
+  for (const w of t.split(/\s+/).filter(Boolean)) {
+    if (cur && clen(cur + " " + w) > n) { out.push(cur); cur = w; }
+    else cur = cur ? cur + " " + w : w;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+export function profileLines(p) {
+  const L = [];
+  const pos = (Array.isArray(p.pos) ? p.pos : []).map((k) => POS_NAME[k]).filter(Boolean).slice(0, 2);
+  if (pos.length) {
+    const one = "🎽 " + pos.join(" · ");
+    if (clen(one) <= LINE) L.push(one); else L.push("🎽 " + pos[0], "     " + pos[1]);
+  }
+  const fh = [];
+  if (p.foot === "l" || p.foot === "r") fh.push("🦶 " + (p.foot === "l" ? "ліва нога" : "права нога"));
+  if (p.h != null && p.h !== "" && isFinite(+p.h)) fh.push("📏 " + +p.h + " см");
+  if (fh.length) L.push(fh.join(" · "));
+  const q = typeof p.quote === "string" ? p.quote.trim() : "";
+  if (q) L.push(...wrap("«" + q + "»", LINE).map((x) => "<i>" + hesc(x) + "</i>"));
+  return L;
 }
 
 export function seasonOf(C, season) {
@@ -59,12 +95,12 @@ export function seasonOf(C, season) {
 
 // Картка гравця за період (parse_mode HTML: усе динамічне екранується). Розділи без даних не показуємо.
 const B = (x) => "<b>" + x + "</b>";
-export function card(C, pid, season0) {
+export function card(C, pid, season0, me) {
   const p = C.players[pid];
   const season = seasonOf(C, season0);
   const P = ST.profile(C.data.games, pid, season, 3), s = P.s, car = P.car;
   const num = p.num != null && p.num !== "" ? " · #" + hesc(p.num) : "";
-  const L = [`📊 ${B(hesc(p.name))}${num}`, season === "all" ? "Весь час" : "Сезон " + season];
+  const L = [`📊 ${B(hesc(p.name))}${num}`, ...profileLines(p), season === "all" ? "Весь час" : "Сезон " + season];
   const sec = (title, lines) => { if (lines.length) L.push("", B(title), ...lines); };
   const el = eloLine(P);
   if (!s) { L.push("", "У цьому періоді ще не грав"); if (el) L.push(el); }
@@ -93,7 +129,7 @@ export function card(C, pid, season0) {
   // 🏅 досягнення — за весь час (хто ще не грав — без рядка)
   if (car) L.push("", `🏅 Досягнень: ${B(ACH.earned(C.data.games, C.data.players, pid).length + "/" + ACH.LIST.length)}`);
   if (car) sec("Віхи", [[car.g, "гра"], [car.w, "перемога"]].map(([v, w]) => `🎯 ${ST.nextMs(v)}-та ${w} — ще ${ST.nextMs(v) - v}`));
-  return { text: L.join("\n"), kb: periodKb(C, pid, season), html: true };
+  return { text: L.join("\n"), kb: periodKb(C, pid, season, me), html: true };
 }
 
 // Кнопки «st:…» (з poll.step; edit — редагування повідомлення з урахуванням режиму тесту)
@@ -104,6 +140,6 @@ export function cb(X, ev, edit) {
     if (who !== "l") X.answer.text = "Гравця не знайдено";
     return edit(X, m, LIST_TEXT, listKb(C, X.pid));
   }
-  const r = card(C, who, season);
+  const r = card(C, who, season, X.pid);
   edit(X, m, r.text, r.kb, { nopv: true, html: true });
 }

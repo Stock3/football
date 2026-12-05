@@ -188,6 +188,9 @@ export const inTestScope = (C, g) => !testOn(C) || (!!C.tg.poll && C.tg.poll.gam
 export const played = (g) => BAL.played(g); // x — скасована гра
 const tracked = (C, g) => BAL.charged(g, C.S); // за гру списується (зіграна з датою ≥ payFrom)
 export const nameOf = (C, pid) => (C.players[pid] && C.players[pid].name) || pid;
+// Як бот звертається до гравця: players[].call («Як до тебе звертатися» — гравець сам задає в ✏️ профілі), інакше імʼя.
+// Лише для звертань ({name} у текстах гравцю); у списках і позначках («Хто йде», меню адміна, картка, «👤 для Імʼя:») — nameOf.
+export const addr = (C, pid) => { const p = C.players[pid], c = p && typeof p.call === "string" ? p.call.trim() : ""; return c || nameOf(C, pid); };
 export const fmtCard = (c) => { const d = String(c || "").replace(/\D/g, ""); return d.length === 16 ? d.replace(/(\d{4})(?=\d)/g, "$1 ") : String(c || ""); };
 export const pick = (C, arr) => (arr && arr.length ? arr[Math.floor(C.rand() * arr.length)] : "") || "";
 export const fill = (t, v) => String(t).replace(/\{(\w+)\}/g, (m, k) => (v[k] != null ? v[k] : m)).replace(/[ \t]+\n/g, "\n").replace(/ {2,}/g, " ").trim();
@@ -212,18 +215,22 @@ export const topupKb = (C) => {
   const w = TOPUP_WEBAPP ? httpsUrl(C.S.bank) : "", u = jarUrl(C);
   return w ? { inline_keyboard: [[{ text: "💳 Поповнити", web_app: { url: w } }]] } : u ? { inline_keyboard: [[{ text: "💳 Поповнити", url: u }]] } : undefined;
 };
+// Інлайн-кнопка «✏️ Редагувати профіль» — web_app на profile.html сайту (лише https: інакше Telegram відхилить); без сайту — undefined
+export const PROFILE_BTN = "✏️ Редагувати профіль";
+export const profileUrl = (C) => httpsUrl(C.site) ? httpsUrl(C.site).replace(/\/?$/, "/") + "profile.html" : "";
+export const profileKb = (C) => (profileUrl(C) ? { inline_keyboard: [[{ text: PROFILE_BTN, web_app: { url: profileUrl(C) } }]] } : undefined);
 const NO_JAR = "Посилання на банку ще не налаштоване";
 // {jar} більше не підставляє посилання (його замінила кнопка): у вже збережених текстах дає порожній рядок.
 // Рядок, що складався лише з {jar}, прибирається разом з переносом, щоб не лишати порожніх рядків.
 const noJar = (t) => String(t).replace(/\n[ \t]*\{jar\}[ \t]*(?=\n|$)/g, "");
 // Остання списана гра: «13.11, 81 грн»
 const lastCharge = (I) => { if (!I.lastGame) return ""; const p = I.lastGame.d.split("-"); return `${p[2]}.${p[1]}, ${money(I.lastGame.a)} грн`; };
-const balVars = (C, pid, bal) => ({ name: nameOf(C, pid), balance: money(bal), jar: "", site: C.site });
+const balVars = (C, pid, bal) => ({ name: addr(C, pid), balance: money(bal), jar: "", site: C.site });
 
 export function gameVars(C, g, pid) {
   const ids = gameIds(g), guests = (+g.gy || 0) + (+g.gb || 0);
   return {
-    name: nameOf(C, pid), date: dmon(g.date), day: DAYS[new Date(g.date + "T00:00:00Z").getUTCDay()],
+    name: addr(C, pid), date: dmon(g.date), day: DAYS[new Date(g.date + "T00:00:00Z").getUTCDay()],
     time: C.S.time || "", place: C.S.place || "", count: ids.length + guests,
     list: ids.map((id) => nameOf(C, id)).join(", ") + (guests ? ` + ${guests} ${guests === 1 ? "гість" : guests < 5 ? "гості" : "гостей"}` : ""), site: C.site,
   };
@@ -306,7 +313,7 @@ export function onMessage(C, m, as) {
     // якщо в профілі вказано username, підключитися може лише ця людина
     if (p.tg && p.tg.toLowerCase() !== uname.toLowerCase()) return say(`Це посилання для гравця ${p.name} 🙂 Відкрий свій профіль на сайті.`);
     out.ops.push({ op: "link", pid: p.id, id: chatId, u: uname, at: C.now.toISOString() });
-    return say(fill(C.S.hello, { name: p.name, site: C.site }), mainKb(p.id === C.S.org, C)); // кнопки внизу чату — при підключенні
+    return say(fill(C.S.hello, { name: addr(C, p.id), site: C.site }), mainKb(p.id === C.S.org, C)); // кнопки внизу чату — при підключенні
   }
   if (c === "/stop") {
     if (pid) out.ops.push({ op: "unlink", pid });
@@ -339,6 +346,12 @@ export function onMessage(C, m, as) {
     if (!pid) return say(unknown);
     return say(stats.LIST_TEXT, stats.listKb(C, pid));
   }
+  // ✏️ профіль: Mini App profile.html на сайті (web_app-кнопка; гравця визначає initData, не цей чат)
+  if (c === "/profile" || /^профіль/i.test(text)) {
+    if (!pid) return say(unknown);
+    const kb = profileKb(C);
+    return say(kb ? "✏️ Твій профіль: номер, позиції, нога, зріст, ДН, цитата, телефон і як до тебе звертатися. Натисни кнопку нижче 👇" : "Сайт ще не налаштований — профіль поки не відкрити 🙈", kb);
+  }
   if (c === "/balance" || /^баланс/i.test(text)) {
     if (!pid) return say(unknown);
     { const r = balanceReply(C, pid); return say(r.text, r.kb); }
@@ -347,7 +360,7 @@ export function onMessage(C, m, as) {
     if (!pid) return say(unknown);
     { const r = topupReply(C, pid); return say(r.text, r.kb); }
   }
-  return say("Я вмію: /who — хто йде, /in — хочу грати, /out — не зможу прийти, /balance — мій баланс, /topup — поповнити баланс, /stats — статистика, /weather — погода на пʼятницю, /stop — не писати мені 🙂");
+  return say("Я вмію: /who — хто йде, /in — хочу грати, /out — не зможу прийти, /balance — мій баланс, /topup — поповнити баланс, /stats — статистика, /profile — мій профіль, /weather — погода на пʼятницю, /stop — не писати мені 🙂");
 }
 
 // /balance: баланс і остання списана гра; кнопка «💳 Поповнити» — завжди (хоч у плюсі), якщо є банка

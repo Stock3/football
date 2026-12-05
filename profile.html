@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Мій профіль · Пʼятниця 5×5</title>
+<!-- Telegram Mini App: ready/expand/тема/close. Без нього сторінка теж працює (initData — з фрагмента адреси). -->
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+@import url("https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Golos+Text:wght@400;500;600;700&display=swap");
+/* Ті самі токени, що й в index.html; тема — з Telegram (colorScheme), інакше з системи */
+:root{
+  --bg:#EDF1F6; --surface:#FFFFFF; --sunk:#F5F7FA; --ink:#15213A; --muted:#5D6A80; --line:#D6DDE7;
+  --yel:#E2AA12; --blu:#2F72D0; --win:#21915A; --loss:#CF4239;
+  --btn:#15213A; --btn-ink:#FFFFFF;
+  --f-display:"Oswald","Arial Narrow",Impact,sans-serif;
+  --f-body:"Golos Text",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --r:10px; color-scheme:light;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0E1524; --surface:#162036; --sunk:#111A2C; --ink:#E7ECF4; --muted:#93A0B6; --line:#26324B;
+  --yel:#F0C238; --blu:#5F9BEE; --win:#3FBF7F; --loss:#F06A60;
+  --btn:#E7ECF4; --btn-ink:#0E1524; color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#0E1524; --surface:#162036; --sunk:#111A2C; --ink:#E7ECF4; --muted:#93A0B6; --line:#26324B;
+  --yel:#F0C238; --blu:#5F9BEE; --win:#3FBF7F; --loss:#F06A60;
+  --btn:#E7ECF4; --btn-ink:#0E1524; color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.45}
+.wrap{max-width:560px;margin:0 auto;padding:18px max(16px,env(safe-area-inset-right,0px)) calc(96px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:14px}
+.brand{font-family:var(--f-display);font-weight:700;font-size:24px;letter-spacing:.01em;line-height:1.1;text-transform:uppercase;display:flex;align-items:center;gap:10px;margin:0}
+.brand .dot{display:inline-flex;flex:none;width:20px;height:20px;border-radius:50%;background:linear-gradient(90deg,var(--yel) 50%,var(--blu) 50%)}
+.sub{margin:4px 0 0;color:var(--muted);font-size:14px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:14px}
+.field{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);font-weight:500}
+.field input,.field select,.field textarea{width:100%;min-width:0;border:1px solid var(--line);background:var(--sunk);border-radius:8px;padding:10px;font:inherit;font-size:16px;color:var(--ink)}
+.field textarea{resize:vertical;min-height:72px}
+.field .hint{font-weight:400;font-size:12px}
+.field .err{color:var(--loss);font-weight:500;font-size:12px}
+.field.bad input,.field.bad select,.field.bad textarea{border-color:var(--loss)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+:focus-visible{outline:2px solid var(--blu);outline-offset:2px}
+.msg{text-align:center;padding:28px 16px;color:var(--muted)}
+.msg b{display:block;color:var(--ink);font-size:18px;margin-bottom:6px}
+.msg.ok b{color:var(--win)}
+.bar{position:fixed;left:0;right:0;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:10px max(16px,env(safe-area-inset-right,0px)) calc(10px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.bar .in{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:6px}
+.btn{width:100%;border:0;border-radius:999px;padding:12px 16px;font:inherit;font-weight:600;font-size:16px;background:var(--btn);color:var(--btn-ink);cursor:pointer}
+.btn:disabled{opacity:.5;cursor:default}
+.formerr{color:var(--loss);font-size:13px;text-align:center;margin:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1 class="brand"><span class="dot" aria-hidden="true"></span>Мій профіль</h1>
+    <p class="sub" id="who">Пʼятниця 5×5</p>
+  </header>
+  <div class="panel msg" id="state"><b>Завантажую…</b></div>
+  <form class="panel" id="form" hidden novalidate>
+    <label class="field" data-f="call">Як до тебе звертатися
+      <input type="text" id="f-call" maxlength="30" autocomplete="nickname">
+      <span class="hint" id="call-hint"></span><span class="err"></span>
+    </label>
+    <div class="two">
+      <label class="field" data-f="num">Номер
+        <input type="text" id="f-num" inputmode="numeric" maxlength="2" placeholder="0–99"><span class="err"></span>
+      </label>
+      <label class="field" data-f="h">Зріст, см
+        <input type="text" id="f-h" inputmode="numeric" maxlength="3" placeholder="120–230"><span class="err"></span>
+      </label>
+    </div>
+    <div class="field" data-f="pos" style="gap:10px">
+      <div class="two">
+        <label class="field">Бажана позиція<select id="f-pos1"></select></label>
+        <label class="field">Друга позиція<select id="f-pos2"></select></label>
+      </div>
+      <span class="err"></span>
+    </div>
+    <div class="two">
+      <label class="field" data-f="foot">Ведуча нога
+        <select id="f-foot"><option value="">Не вказано</option><option value="l">Ліва</option><option value="r">Права</option></select><span class="err"></span>
+      </label>
+      <label class="field" data-f="bd">Дата народження
+        <input type="date" id="f-bd" min="1900-01-01"><span class="err"></span>
+      </label>
+    </div>
+    <label class="field" data-f="phone">Телефон
+      <input type="tel" id="f-phone" maxlength="20" placeholder="+380…" autocomplete="tel"><span class="err"></span>
+    </label>
+    <label class="field" data-f="quote">Цитата
+      <textarea id="f-quote" maxlength="120" placeholder="До 120 символів"></textarea>
+      <span class="hint" id="quote-n"></span><span class="err"></span>
+    </label>
+  </form>
+</div>
+<div class="bar" id="bar" hidden><div class="in"><p class="formerr" id="formerr" hidden></p><button class="btn" id="save" type="button">Зберегти</button></div></div>
+<script>
+/* Профіль гравця з Telegram Mini App. Хто відкрив — визначає бот за підписаним initData (з фрагмента #tgWebAppData).
+   Сторінка лише показує форму: читає settings.worker з data.json, GET/POST {worker}/profile (Authorization: tma <initData>).
+   Редагуються лише ці поля; імʼя, username, активність, черга тощо сюди не потрапляють. ES5, без збірки. */
+var INIT = (function(){
+  var d = "";
+  try { d = new URLSearchParams(location.hash.slice(1)).get("tgWebAppData") || ""; } catch (e) {}
+  if (!d && window.Telegram && Telegram.WebApp) d = Telegram.WebApp.initData || "";
+  return d;
+})();
+/* коди — як POS в index.html (тест у worker/test/profile.test.mjs стежить, щоб збігались) */
+var POS = [["gk","Воротар"],["lb","Лівий захисник"],["rb","Правий захисник"],["cb","Центральний захисник"],["cm","Півзахисник"],["dm","Опорний півзахисник"],["am","Атакувальний півзахисник"],["st","Нападник"],["lw","Лівий вінгер"],["rw","Правий вінгер"]];
+var FIELDS = ["call","num","pos","foot","h","bd","quote","phone"];
+var TW = window.Telegram && Telegram.WebApp && Telegram.WebApp.initData !== undefined ? Telegram.WebApp : null;
+var worker = "", busy = false, displayName = "", loaded = null;
+
+function $(id){return document.getElementById(id);}
+function theme(){
+  if (TW && TW.colorScheme) document.documentElement.setAttribute("data-theme", TW.colorScheme === "dark" ? "dark" : "light");
+  if (TW && TW.setHeaderColor) { try { TW.setHeaderColor("bg_color"); } catch (e) {} }
+}
+if (TW) { try { TW.ready(); TW.expand(); } catch (e) {} theme(); if (TW.onEvent) TW.onEvent("themeChanged", theme); }
+
+function pad2(n){return (n < 10 ? "0" : "") + n;}
+function today(){var d = new Date();return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());}
+function len(s){return s.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, "_").length;}
+function showState(title, text, ok){
+  var el = $("state");
+  el.className = "panel msg" + (ok ? " ok" : "");
+  el.innerHTML = "";
+  var b = document.createElement("b"); b.textContent = title; el.appendChild(b);
+  if (text) el.appendChild(document.createTextNode(text));
+  el.hidden = false; $("form").hidden = true; $("bar").hidden = true;
+}
+function opts(sel){
+  sel.innerHTML = "";
+  var o = document.createElement("option"); o.value = ""; o.textContent = "Не вказано"; sel.appendChild(o);
+  POS.forEach(function(p){ var x = document.createElement("option"); x.value = p[0]; x.textContent = p[1]; sel.appendChild(x); });
+}
+function setErr(f, msg){
+  var box = document.querySelector('[data-f="' + f + '"]'); if (!box) return;
+  var e = box.querySelector(".err"); if (e) e.textContent = msg || "";
+  if (msg) box.classList.add("bad"); else box.classList.remove("bad");
+}
+function clearErr(){ FIELDS.forEach(function(f){ setErr(f, ""); }); $("formerr").hidden = true; }
+function quoteCount(){ var n = len($("f-quote").value); $("quote-n").textContent = n ? n + " / 120" : ""; }
+function callHint(){ $("call-hint").textContent = "Так бот звертатиметься до тебе. Порожньо — «" + displayName + "»"; }
+
+function fill(f){
+  $("f-call").value = f.call || "";
+  $("f-num").value = f.num != null ? String(f.num) : "";
+  $("f-h").value = f.h != null ? String(f.h) : "";
+  var pos = f.pos || [];
+  $("f-pos1").value = pos[0] || ""; $("f-pos2").value = pos[1] || "";
+  $("f-foot").value = f.foot === "l" || f.foot === "r" ? f.foot : "";
+  $("f-bd").value = /^\d{4}-\d{2}-\d{2}$/.test(f.bd || "") ? f.bd : "";
+  $("f-phone").value = f.phone || "";
+  $("f-quote").value = f.quote || "";
+  quoteCount();
+}
+function read(){
+  function v(id){ return $(id).value.replace(/\s+/g, " ").trim(); }
+  var pos = [$("f-pos1").value, $("f-pos2").value].filter(function(x, i, a){ return x && a.indexOf(x) === i; });
+  return { call: v("f-call"), num: v("f-num"), pos: pos, foot: $("f-foot").value, h: v("f-h"), bd: $("f-bd").value, quote: v("f-quote"), phone: v("f-phone") };
+}
+/* легка перевірка тут; остаточна — у боті (ті самі правила) */
+function check(b0){
+  var e = {}, b = { call: "", num: "", h: "", bd: "", phone: "", quote: "" }, k;
+  for (k in b0) b[k] = b0[k];
+  if (len(b.call) > 30) e.call = "Не більше 30 символів";
+  if (b.num !== "" && !/^\d{1,2}$/.test(b.num)) e.num = "Ціле число від 0 до 99";
+  if (b.h !== "" && !(/^\d{3}$/.test(b.h) && +b.h >= 120 && +b.h <= 230)) e.h = "Від 120 до 230 см";
+  if (b.bd && (b.bd > today() || b.bd < "1900-01-01")) e.bd = "Перевір дату народження";
+  if (b.phone && !(len(b.phone) <= 20 && /^\+?[\d ]+$/.test(b.phone))) e.phone = "Лише цифри, пробіли й + на початку, до 20 символів";
+  if (len(b.quote) > 120) e.quote = "Не більше 120 символів";
+  return e;
+}
+function api(method, body){
+  return fetch(worker + "/profile", { method: method, headers: body ? { "Authorization": "tma " + INIT, "Content-Type": "application/json" } : { "Authorization": "tma " + INIT }, body: body ? JSON.stringify(body) : undefined })
+    .then(function(r){ return r.json().catch(function(){ return { ok: false, error: "Помилка сервера (" + r.status + ")" }; }); });
+}
+/* лише змінені поля: те, чого форма не вміє показати (напр. ДН без року), не зітреться; бот не змінює поля, яких немає в запиті */
+function changed(){
+  var b = read(), o = {}, k;
+  for (k in b) if (JSON.stringify(b[k]) !== JSON.stringify(loaded[k])) o[k] = b[k];
+  return o;
+}
+function save(){
+  if (busy) return;
+  clearErr();
+  var b = changed(), e = check(b), k;
+  for (k in e) setErr(k, e[k]);
+  if (Object.keys(e).length) { var first = document.querySelector(".field.bad"); if (first) first.scrollIntoView({ block: "center" }); return; }
+  busy = true; $("save").disabled = true; $("save").textContent = "Зберігаю…";
+  api("POST", b).then(function(r){
+    busy = false; $("save").disabled = false; $("save").textContent = "Зберегти";
+    if (r.ok) {
+      showState("✅ Збережено", "");
+      if (TW && TW.HapticFeedback) { try { TW.HapticFeedback.notificationOccurred("success"); } catch (x) {} }
+      setTimeout(function(){ if (TW) TW.close(); }, 1200);
+      return;
+    }
+    if (r.errors) { for (k in r.errors) setErr(k, r.errors[k]); }
+    $("formerr").textContent = r.error || "Не вдалося зберегти"; $("formerr").hidden = false;
+  }, function(){
+    busy = false; $("save").disabled = false; $("save").textContent = "Зберегти";
+    $("formerr").textContent = "Немає звʼязку з ботом. Спробуй ще раз"; $("formerr").hidden = false;
+  });
+}
+
+function start(){
+  if (!INIT) { showState("Відкрий форму з бота", "Напиши боту /profile або натисни «✏️ Редагувати профіль» у своїй статистиці."); return; }
+  opts($("f-pos1")); opts($("f-pos2"));
+  $("f-bd").max = today();
+  $("f-quote").addEventListener("input", quoteCount);
+  $("save").addEventListener("click", save);
+  $("form").addEventListener("submit", function(e){ e.preventDefault(); save(); });
+  fetch("data.json?t=" + Date.now(), { cache: "no-store" }).then(function(r){ if (!r.ok) throw new Error(); return r.json(); }).then(function(d){
+    worker = String((d.settings && d.settings.worker) || "").replace(/\/+$/, "");
+    if (!/^https:\/\//.test(worker)) throw new Error("worker");
+    return api("GET");
+  }).then(function(r){
+    if (!r.ok) { showState("Не вдалося відкрити профіль", r.error || ""); return; }
+    displayName = r.name || "";
+    $("who").textContent = displayName;
+    callHint(); fill(r.fields || {}); loaded = read();
+    $("state").hidden = true; $("form").hidden = false; $("bar").hidden = false;
+  }).catch(function(e){
+    showState("Не вдалося завантажити", e && e.message === "worker" ? "Бот ще не налаштований на сайті." : "Перевір інтернет і відкрий форму ще раз.");
+  });
+}
+start();
+</script>
+</body>
+</html>
