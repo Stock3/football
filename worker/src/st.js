@@ -73,8 +73,21 @@ export const ST = (/*ST*/function(){
   function last(games,id,n){
     return games.filter(function(g){return onTeam(g,id);}).slice(-n).reverse().map(function(g){
       var side=onTeam(g,id), x=res(g,side);
-      return {g:g,side:side,my:x.my,op:x.op,r:x.r,mates:(g[side]||[]).filter(function(p){return p!==id;}),gu:+(side==="y"?g.gy:g.gb)||0};
+      return {g:g,side:side,my:x.my,op:x.op,r:x.r,mates:(g[side]||[]).filter(function(p){return p!==id;}),gu:+(side==="y"?g.gy:g.gb)||0,lion:isLion(g,id)};
     });
+  }
+  /* ---- 🦁 Лев матчу: games[].lion — id переможців голосування (порожній масив — голосували, лева немає), lv — голосів у лева ---- */
+  function isLion(g,id){return Array.isArray(g.lion)&&g.lion.indexOf(id)>=0;}
+  /* скільки разів кожен був левом за період (зіграні ігри): {pid:n} */
+  function lions(games,season){
+    var m={}; period(games,season).forEach(function(g){(Array.isArray(g.lion)?g.lion:[]).forEach(function(id){m[id]=(m[id]||0)+1;});});
+    return m;
+  }
+  function lionsOf(games,id,season){return lions(games,season)[id]||0;}
+  /* лідери періоду за левами: [{id,n}] від більшого, рівні — за id */
+  function lionLeaders(games,season){
+    var m=lions(games,season);
+    return Object.keys(m).map(function(id){return {id:id,n:m[id]};}).sort(function(a,b){return b.n-a.n||(a.id<b.id?-1:a.id>b.id?1:0);});
   }
   function first(games,id){for(var i=0;i<games.length;i++)if(onTeam(games[i],id))return games[i];return null;}
   /* усе для профілю гравця за період: car — за весь час (віхи), s — за період (null — не грав) */
@@ -82,6 +95,7 @@ export const ST = (/*ST*/function(){
     var all=period(allGames,"all"), games=season==="all"?all:period(allGames,season), car=stats(all).players[id]||null, data=stats(games), s=data.players[id]||null;
     var o={season:season,all:all,games:games,data:data,s:s,car:car,first:first(all,id),ms:car?{g:nextMs(car.g),w:nextMs(car.w)}:null};
     profileElo(o,allGames,id,season);
+    o.lions=0; games.forEach(function(g){if(isLion(g,id))o.lions++;});
     if(!s)return o;
     o.rank=rank(data,id,games.length); o.mates=mates(data,id); o.foes=foes(rivals(id,games)); o.last=last(games,id,n||10);
     return o;
@@ -131,6 +145,6 @@ export const ST = (/*ST*/function(){
     var E=elo(allGames); o.elo={cur:eloCur(E,id),p:eloOf(E,id,season),rank:eloRank(E,season,id,minGames(o.games.length)),played:!!E.h[id]};
   }
   return {MS:MS,played:played,onTeam:onTeam,sorted:sorted,res:res,pts:pts,minGames:minGames,nextMs:nextMs,years:years,defSeason:defSeason,inSeason:inSeason,period:period,
-    stats:stats,rank:rank,mates:mates,rivals:rivals,foes:foes,last:last,first:first,profile:profile,
+    stats:stats,rank:rank,mates:mates,rivals:rivals,foes:foes,last:last,first:first,profile:profile,isLion:isLion,lions:lions,lionsOf:lionsOf,lionLeaders:lionLeaders,
     ELO0:ELO0,ELOK:ELOK,eloG:eloG,eloExp:eloExp,elo:elo,eloCur:eloCur,eloAt:eloAt,eloOf:eloOf,eloRank:eloRank};
 }/*/ST*/)();

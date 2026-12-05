@@ -74,6 +74,7 @@ export function card(C, pid, season0) {
     L.push(`Ігор ${B(s.g)} · ${B(s.w + "–" + s.d + "–" + s.l)} · ${B(pts)} ${plural(pts, ["очко", "очки", "очок"])}`);
     L.push(`Перемог ${B(pctS(s.pct))} · +/− ${B(sgn(s.gd))}`);
     L.push(`Відвідуваність ${B(pctS(s.att))}`);
+    if (P.lions) L.push(`🦁 Лев матчу ${B("×" + P.lions)}`); // games[].lion за період; 0 — рядка немає
     const seq = s.seq.slice(-5);
     if (seq.length) {
       L.push("", B("Форма") + "  " + seq.map((r) => FORM[r]).join(""));
@@ -82,7 +83,7 @@ export function card(C, pid, season0) {
       if (s.bestStreak > 0) tail.push(`рекорд ${s.bestStreak} ${plural(s.bestStreak, RES.w)}`);
       if (tail.length) L.push(tail.join(" · "));
     }
-    if (P.last.length) sec("Останні ігри", P.last.map((x) => `${ddmm(x.g.date)}  ${DOT[x.side]} ${x.my}:${x.op}`));
+    if (P.last.length) sec("Останні ігри", P.last.map((x) => `${ddmm(x.g.date)}  ${DOT[x.side]} ${x.my}:${x.op}` + (x.lion ? " 🦁" : "")));
     const col = (t) => { const x = s.t[t]; return DOT[t] + " " + (x.g ? B(x.w + "–" + x.d + "–" + x.l) : "—"); };
     L.push("", B("Кольори") + "  " + col("y") + "  ·  " + col("b"));
     const foe = (list, k) => list.slice(0, 2).map((q) => `${hesc(nameOf(C, q.id))} ${q[k]}/${q.g}`).join(" · ");

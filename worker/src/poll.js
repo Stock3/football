@@ -23,11 +23,13 @@
 //   who (/who), sync (сайт зберіг дані), tick (cron), nobot (не дійшло запрошення),
 //   testreset (/testreset — лише в режимі тесту: скинути опитування й прапорці надсилання тестової гри),
 //   bctext / bccancel (текст розсилки й /cancel), а кнопки «adm:…»/«bc:…» (меню адміна, розсилка) — у cb → admin.js; розсилка — tg.bc.
+//   lion / lionmsg і кнопки «lv:…» — голосування «🦁 Лев матчу» (lion.js; стан — tg.lion, результат — games[].lion/lv).
 // Режим тесту (settings.testMode): ev.as — id гравця, від імені якого діє адмін (/as; кнопка в перенаправленому повідомленні несе id
 //   гравця третьою частиною callback_data «дія|гра|гравець»). Події не з чату адміна ігноруються.
 import { fill, pick, nameOf, gameIds, gameVars, dmon, played, inQuiet, nextFriday, addDays, gameTime, DAYS, chatFor, testOn, testBlocked, bcActive } from "./core.js";
 import * as admin from "./admin.js";
 import * as stats from "./stats.js";
+import * as lion from "./lion.js";
 
 export const REMIND_AFTER_H = 3;
 const H = 3600e3;
@@ -116,10 +118,10 @@ export function step(C, ev) {
   X.pid = Object.keys(tg.chats).find((k) => tg.chats[k].id === ev.chat) || null;
   X.as = null;
   // режим тесту: адмін діє від імені гравця — ev.as (/as) або остання частина callback_data
-  // («дія|гра|гравець»; у кнопок без гри — «adm:…», «bc:…», «st:…» — це «дія|гравець»)
+  // («дія|гра|гравець»; у кнопок без гри — «adm:…», «bc:…», «st:…», «lv:…» — це «дія|гравець»)
   if (testOn(C) && !testBlocked(C, ev.chat) && ev.chat != null) {
     const parts = ev.t === "cb" ? String(ev.data || "").split("|") : [];
-    const tag = /^(adm|bc|st):/.test(parts[0] || "") ? parts[1] : parts[2];
+    const tag = /^(adm|bc|st|lv):/.test(parts[0] || "") ? parts[1] : parts[2];
     const as = ev.as || tag;
     if (as && C.players[as]) { X.as = as; X.pid = as; }
   }
@@ -404,6 +406,7 @@ const HANDLERS = {
     const [a, gid] = String(ev.data || "").split("|");
     if (/^(adm|bc):/.test(a)) return admin.cb(X, ev, HOOK);
     if (/^st:/.test(a)) return stats.cb(X, ev, edit); // статистика — будь-кому, без змін стану
+    if (/^lv:/.test(a)) return lion.cb(X, ev, HOOK); // 🦁 лев матчу — голос
     if (a === "w") { const wg = X.D.games.find((x) => x.id === gid); X.weather = { chat: ev.chat, date: wg && !played(wg) ? wg.date : null, ...(X.as ? { as: X.as } : {}) }; return; }
     if (!X.pid) { X.answer.text = "Я тебе ще не знаю 🙂 Натисни /start"; return; }
     const g = game(X);
@@ -455,10 +458,13 @@ const HANDLERS = {
     if (!gid) { X.head.push("ℹ️ Опитування немає — нема що скидати"); return; }
     delete X.tg.poll; X.P = null;
     delete X.tg.sent[gid];
+    lion.reset(X, gid);
     X.head.push(`🧹 Тест скинуто: опитування й прапорці надсилання гри ${gid}. Склад у data.json не чіпав — чернетку гри видали на сайті сам`);
     X.notes.push("тест скинуто");
   },
   sync() {}, // усе робить reconcile/fillSlots/announceCheck у step
+  lion: (X) => lion.maintain(X, HOOK), // після підсумку гри: закрити протерміноване голосування «Лев матчу», почати нове
+  lionmsg: (X, ev) => lion.delivered(X, ev, HOOK),
   nobot(X, ev) {
     if (!X.P) return;
     for (const pid of ev.pids || []) { const inv = X.P.inv[pid]; if (inv && inv.ans == null && !inv.nobot) markNobot(X, pid); }
@@ -501,7 +507,7 @@ const HANDLERS = {
 };
 
 // Що потрібно admin.js від опитування (меню адміна)
-const HOOK = { start: (X) => start(X, false), end: (X) => HANDLERS.end(X), game, current, markNo, toP };
+const HOOK = { start: (X) => start(X, false), end: (X) => HANDLERS.end(X), game, current, markNo, toP, edit };
 
 function start(X, auto) {
   const C = X.C, date = pollDate(C), N = need(C);

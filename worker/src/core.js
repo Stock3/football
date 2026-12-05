@@ -85,8 +85,9 @@ export function nextFriday(T) {
 export const gameTime = (S) => hm(S.time) || "21:00";
 
 // ---------- стан (tg.json) ----------
-// { chats: {pid: {id, u, at}}, sent: {id: {pid: {thx?, pg?, soon?, r: []}}}, slots: ["YYYY-MM-DD HH:MM"], poll?, bc?, bd? }
+// { chats: {pid: {id, u, at}}, sent: {id: {pid: {thx?, pg?, soon?, r: []}}}, slots: ["YYYY-MM-DD HH:MM"], poll?, bc?, bd?, lion? }
 // bd — дата («YYYY-MM-DD»), коли організатору вже написали про дні народження (окремо від sent: там id без гри/поповнення прибираються)
+// lion — голосування «🦁 Лев матчу», що триває (див. lion.js): {gid, at, until, ids, votes:{voter: candidate}, msg?:{pid: message_id}}
 // bc — розсилка організатора, що готується (окремо від poll.wait — причини /out): {step:"text"|"preview", aud:"all"|"game", at, id?, text?, ids?}
 // id у sent — або id гри (pg — підсумок гри зі списанням; soon — нагадування перед грою; r — нагадування про мінусовий баланс, привʼязані до останньої списаної гри),
 // або id поповнення players[].top[].id (thx — подяку за поповнення надіслано). poll — стан опитування (див. poll.js).
@@ -97,6 +98,7 @@ export function normState(tg) {
   if (tg.poll && typeof tg.poll === "object") s.poll = JSON.parse(JSON.stringify(tg.poll));
   if (tg.bc && typeof tg.bc === "object") s.bc = JSON.parse(JSON.stringify(tg.bc));
   if (typeof tg.bd === "string" && tg.bd) s.bd = tg.bd;
+  if (tg.lion && typeof tg.lion === "object") s.lion = JSON.parse(JSON.stringify(tg.lion));
   return s;
 }
 const sentGet = (tg, gid, pid) => { const x = tg.sent[gid] && tg.sent[gid][pid]; return { thx: x && x.thx, pg: x && x.pg, soon: x && x.soon, r: (x && x.r) || [] }; };
@@ -178,7 +180,7 @@ export function findPlayers(C, q) {
 }
 // У режимі тесту подяки, підсумки й нагадування стосуються лише тестової гри (гри з опитування):
 // так не спалюються прапорці «вже надіслано» для реальних ігор.
-const inTestScope = (C, g) => !testOn(C) || (!!C.tg.poll && C.tg.poll.game === g.id);
+export const inTestScope = (C, g) => !testOn(C) || (!!C.tg.poll && C.tg.poll.game === g.id);
 
 export const played = (g) => BAL.played(g); // x — скасована гра
 const tracked = (C, g) => BAL.charged(g, C.S); // за гру списується (зіграна з датою ≥ payFrom)

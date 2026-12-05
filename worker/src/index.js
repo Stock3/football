@@ -1,6 +1,7 @@
 // Telegram-бот «Пʼятниця 5×5» на Cloudflare Workers: webhook (миттєві відповіді) + cron кожні 15 хв.
 // Власного сховища немає: data.json, index.html (блок DEF) і tg.json читаються й пишуться в репозиторії
-// через GitHub API: читання — Contents API, запис — Git Data API, усі змінені файли одним комітом (ghCommit). Логіка — у core.js і poll.js (опитування); тут лише мережа.
+// через GitHub API: читання — Contents API, запис — Git Data API, усі змінені файли одним комітом (ghCommit). Логіка — у core.js і poll.js (опитування;
+// «🦁 Лев матчу» — lion.js через poll.step); тут лише мережа.
 //
 // Ендпоінти:
 //   POST /tg      — webhook Telegram (перевірка X-Telegram-Bot-Api-Secret-Token)
@@ -149,18 +150,21 @@ async function pollRun(env, ev) {
       catch (err) { if (!/not modified/i.test(err.message)) throw err; }
     });
   }
-  const sent = [], failed = [], nobot = [], bcFailed = [];
+  const sent = [], failed = [], nobot = [], bcFailed = [], lv = { gid: null, sent: {}, failed: [] };
   for (const m of r.msgs) {
-    const ok = (await safe("deliver", () => deliver(env, C, m))) === true;
+    const res = await safe("deliver", () => deliver(env, C, m)), ok = !!res; // res — message_id (або true), false — не дійшло
     if (m.pid && !m.admin) (ok ? sent : failed).push(m.name);
     if (!ok && m.inv) nobot.push(m.inv);
     if (!ok && m.bc) bcFailed.push(m.name);
+    if (m.lv) { lv.gid = m.lv; if (ok) lv.sent[m.pid] = typeof res === "number" ? res : null; else lv.failed.push(m.pid); }
   }
   // розсилка: організатору — кому не дійшло (заблокував бота тощо)
   const ac = core.adminChat(C);
   if (bcFailed.length && ac != null) await safe("розсилка", () => tgSend(env, ac, "⚠️ Розсилка не дійшла: " + bcFailed.join(", ")));
   if (r.weather) await safe("погода", () => sendWeather(env, C, r.weather.chat, r.weather.date, r.weather.as));
   if (nobot.length) await safe("nobot", () => pollRun(env, { t: "nobot", pids: nobot }));
+  // 🦁 бюлетені «Лев матчу» розіслано: запамʼятати id повідомлень (наприкінці невикористані редагуються), кому не дійшло — не голосує
+  if (lv.gid) await safe("лев матчу", () => pollRun(env, { t: "lionmsg", ...lv }));
   return { sent, failed };
 }
 
@@ -206,6 +210,8 @@ async function notify(request, env) {
     const st2 = await load(env), C2 = ctx(env, st2);
     const pg = core.postGame(C2, b.game ? String(b.game) : ""), th = core.thanks(C2);
     const res = await run(env, st2, C2, { msgs: [...pg.msgs, ...th.msgs], ops: [] });
+    // 🦁 одразу після підсумку гри — голосування «Лев матчу» (не критично: збій не ламає відповідь сайту, cron спробує ще)
+    try { await pollRun(env, { t: "lion" }); } catch (e) { console.log("лев матчу:", e.message); }
     console.log(`/notify ${mode}: надіслано ${a.sent.length + res.sent.length}, помилок ${a.failed.length + res.failed.length}`);
     return json({ ok: true, sent: [...a.sent, ...res.sent], missing: [...pg.missing, ...a.failed, ...res.failed] }, 200, h);
   }
@@ -225,6 +231,8 @@ async function cron(env) {
   // нагадування перед грою (за settings.gameSoon.before хв) і дні народження (лише організатору) — один раз
   const a = core.thanks(C), p = core.postGame(C), b = core.reminders(C), s = core.gameSoon(C), d = core.birthdays(C);
   await run(env, st, C, { msgs: [...a.msgs, ...p.msgs, ...b.msgs, ...s.msgs, ...d.msgs], ops: [...a.ops, ...b.ops] });
+  // 🦁 «Лев матчу»: закрити голосування, якщо минула година, і почати для гри, підсумок якої щойно розіслано
+  try { await pollRun(env, { t: "lion" }); } catch (e) { console.log("cron лев матчу:", e.message); }
 }
 
 // ---------- налаштування webhook ----------
@@ -364,6 +372,7 @@ async function tgCall(env, method, body) {
   return j.result;
 }
 async function tgSend(env, chat, textBody, kb, html) {
-  try { await tgCall(env, "sendMessage", { chat_id: chat, text: textBody, disable_web_page_preview: true, ...(html ? { parse_mode: "HTML" } : {}), ...(kb ? { reply_markup: kb } : {}) }); return true; }
+  // успіх — message_id надісланого повідомлення (або true, якщо Telegram його не повернув), збій — false
+  try { const r = await tgCall(env, "sendMessage", { chat_id: chat, text: textBody, disable_web_page_preview: true, ...(html ? { parse_mode: "HTML" } : {}), ...(kb ? { reply_markup: kb } : {}) }); return (r && r.message_id) || true; }
   catch (e) { console.log("Telegram sendMessage:", e.message); return false; }
 }
