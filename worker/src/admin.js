@@ -35,6 +35,7 @@ export function cb(X, ev, H) {
     if (b === "menu") return edit("⚙️ Адмін", adminKb());
     if (b === "poll") return H.start(X);
     if (b === "end") return H.end(X);
+    if (b === "vote") return H.voteMenu(X, ev); // 🗳 опитування організатора (vote.js)
     if (b === "bc") return edit("📣 Розсилка. Кому?", kbOf([[[AUD.all, "bc:all"], [AUD.game, "bc:game"]], [["Скасувати", "bc:x"]]]));
     if (b === "no") { // «Не зможе»: у грі (✅) і запрошені, що тримають місце (⏳ не відповів, 🕐 пізніше, 📵 без бота)
       const g = H.game(X);

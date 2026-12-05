@@ -85,10 +85,12 @@ export function nextFriday(T) {
 export const gameTime = (S) => hm(S.time) || "21:00";
 
 // ---------- стан (tg.json) ----------
-// { chats: {pid: {id, u, at}}, sent: {id: {pid: {thx?, pg?, soon?, r: []}}}, slots: ["YYYY-MM-DD HH:MM"], poll?, bc?, bd?, lion?, ach?, achT? }
+// { chats: {pid: {id, u, at}}, sent: {id: {pid: {thx?, pg?, soon?, r: []}}}, slots: ["YYYY-MM-DD HH:MM"], poll?, bc?, bd?, lion?, ach?, achT?, vote?, voteDraft? }
 // ach — 🏅 досягнення, про які гравцю вже сказано: {pid: [id]} (achbot.js); achT — те саме в режимі тесту (реальний ach не чіпається)
 // bd — дата («YYYY-MM-DD»), коли організатору вже написали про дні народження (окремо від sent: там id без гри/поповнення прибираються)
 // lion — голосування «🦁 Лев матчу», що триває (див. lion.js): {gid, at, until, ids, votes:{voter: candidate}, msg?:{pid: message_id}}
+// vote — 🗳 опитування організатора (vote.js): {id, q, opts[], ids[], ans:{pid: індекс}, msg:{pid: message_id}, adm?, at, closedAt?};
+// voteDraft — опитування, що готується: {step:"q"|"opts"|"own"|"aud"|"sel"|"preview", q?, opts?, sel?[], ids?[], id?, at}
 // bc — розсилка організатора, що готується (окремо від poll.wait — причини /out): {step:"text"|"preview", aud:"all"|"game", at, id?, text?, ids?}
 // id у sent — або id гри (pg — підсумок гри зі списанням; soon — нагадування перед грою; r — нагадування про мінусовий баланс, привʼязані до останньої списаної гри),
 // або id поповнення players[].top[].id (thx — подяку за поповнення надіслано). poll — стан опитування (див. poll.js).
@@ -102,6 +104,8 @@ export function normState(tg) {
   if (tg.lion && typeof tg.lion === "object") s.lion = JSON.parse(JSON.stringify(tg.lion));
   if (tg.ach && typeof tg.ach === "object") s.ach = JSON.parse(JSON.stringify(tg.ach));
   if (tg.achT && typeof tg.achT === "object") s.achT = JSON.parse(JSON.stringify(tg.achT));
+  if (tg.vote && typeof tg.vote === "object") s.vote = JSON.parse(JSON.stringify(tg.vote));
+  if (tg.voteDraft && typeof tg.voteDraft === "object") s.voteDraft = JSON.parse(JSON.stringify(tg.voteDraft));
   return s;
 }
 const sentGet = (tg, gid, pid) => { const x = tg.sent[gid] && tg.sent[gid][pid]; return { thx: x && x.thx, pg: x && x.pg, soon: x && x.soon, r: (x && x.r) || [] }; };
@@ -243,15 +247,17 @@ const toPlayer = (C, pid, text, ops, kb) => ({ chat: chatFor(C, pid).id, pid, na
 const noVs = (s) => String(s).replace(/️/g, "").trim(); // клієнти можуть додавати чи губити селектор варіанта емодзі
 export const MENU = {
   in: ["✅ Хочу грати", "/in"], out: ["❌ Не зможу", "/out"], who: ["👥 Хто йде", "/who"], weather: ["🌦 Погода", "/weather"],
-  balance: ["💰 Баланс", "/balance"], topup: ["💳 Поповнити", "/topup"], stats: ["📊 Статистика", "/stats"], stop: ["🔕 Відписатися", "/stop"], admin: ["⚙️ Адмін", "/admin"],
+  balance: ["💰 Баланс", "/balance"], topup: ["💳 Поповнити", "/topup"], stats: ["📊 Статистика", "/stats"], profile: ["👤 Профіль", "/profile"],
+  stop: ["🔕 Відписатися", "/stop"], admin: ["⚙️ Адмін", "/admin"],
 };
 const BTN_CMD = Object.fromEntries(Object.values(MENU).map(([t, c]) => [noVs(t), c]));
-// Клавіатура гравця; адміну (settings.org) — ще рядок «⚙️ Адмін». «💳 Поповнити» тут немає: інлайн-кнопку поповнення несе відповідь
+// Клавіатура гравця: останній рядок — «👤 Профіль» (текстова кнопка → /profile: інлайн web_app-кнопка під відповіддю
+// надійно передає initData, потрібне для перевірки в /profile); адміну (settings.org) у тому ж рядку ще «⚙️ Адмін». «💳 Поповнити» тут немає: інлайн-кнопку поповнення несе відповідь
 // на «💰 Баланс»; старий текст кнопки лишається в MENU (старі клавіатури в чатах) і веде на /topup.
 // C не використовується (лишено в підписі для викликів, що його передають).
 export const mainKb = (admin, C) => {
   return {
-    keyboard: [[MENU.in[0], MENU.out[0]], [MENU.who[0], MENU.weather[0]], [MENU.balance[0], MENU.stats[0]], ...(admin ? [[MENU.admin[0]]] : [])].map((r) => r.map((text) => ({ text }))),
+    keyboard: [[MENU.in[0], MENU.out[0]], [MENU.who[0], MENU.weather[0]], [MENU.balance[0], MENU.stats[0]], [MENU.profile[0], ...(admin ? [MENU.admin[0]] : [])]].map((r) => r.map((text) => ({ text }))),
     resize_keyboard: true, // без is_persistent: гравець може згорнути клавіатуру, а «Назад» на Android виходить із чату
   };
 };
@@ -259,10 +265,18 @@ export const mainKb = (admin, C) => {
 export const adminKb = () => ({ inline_keyboard: [
   [{ text: "Почати опитування", callback_data: "adm:poll" }, { text: "Закрити опитування", callback_data: "adm:end" }],
   [{ text: "Не зможе", callback_data: "adm:no" }, { text: "📣 Розсилка", callback_data: "adm:bc" }],
+  [{ text: "🗳 Опитування", callback_data: "adm:vote" }],
 ] });
 // Розсилка, що готується (tg.bc), живе годину від останньої дії: інакше повідомлення адміна через тиждень стало б її текстом
 export const BC_TTL = 60 * 60e3;
 export const bcActive = (tg, now) => { const b = tg && tg.bc; return b && (b.step === "text" || b.step === "preview") && now - Date.parse(b.at) < BC_TTL ? b : null; };
+// 🗳 Опитування, що готується (tg.voteDraft), — так само годину від останньої дії; текст чекає лише на кроках q (питання) і own (свої варіанти)
+export const VOTE_DRAFT_TTL = 60 * 60e3;
+export const voteDraftActive = (tg, now) => { const d = tg && tg.voteDraft; return d && d.step && now - Date.parse(d.at) < VOTE_DRAFT_TTL ? d : null; };
+export const voteDraftText = (d) => !!d && (d.step === "q" || d.step === "own");
+// Хто з кількох «очікувань наступного повідомлення» почався пізніше: [[подія, ISO-час або null], …] → подія або null.
+// За рівного часу перемагає той, хто раніше в списку.
+const latest = (list) => { let best = null; for (const [t, at] of list) if (at && (!best || Date.parse(at) > Date.parse(best[1]))) best = [t, at]; return best ? best[0] : null; };
 
 // ---------- 1. вхідні повідомлення ----------
 // Повертає {msgs, ops}, {weather: {chat}} — прогноз index.js дотягує з Open-Meteo сам,
@@ -293,14 +307,19 @@ export function onMessage(C, m, as) {
     return onMessage(C, { ...m, text: inner }, hit[0].id);
   }
   if (as && (c === "/start" || c === "/stop" || c === "/as" || c === "/testreset")) return say("Ця команда не працює через /as (вона змінила б реальне підключення або сам тест)");
-  // Два окремі «очікування наступного повідомлення»: причина після /out (poll.wait[pid]) і текст розсилки адміна (tg.bc).
-  // Команда чи кнопка їх не зачіпають; звичайний текст іде тому, що почалось пізніше. /skip — без причини, /cancel — скасувати розсилку.
+  // Три окремі «очікування наступного повідомлення»: причина після /out (poll.wait[pid]), текст розсилки адміна (tg.bc)
+  // і питання/свої варіанти 🗳 опитування адміна (tg.voteDraft на кроці q або own).
+  // Команда чи кнопка їх не зачіпають; звичайний текст іде тому, що почалось пізніше (останню дію).
+  // /skip — без причини, /cancel — скасувати те з розсилки й опитування, що почалось пізніше.
   const wt = pid && P && P.wait && P.wait[pid];
   const bc = pid && pid === C.S.org ? bcActive(C.tg, C.now) : null;
+  const vd = pid && pid === C.S.org ? voteDraftActive(C.tg, C.now) : null;
   if (c === "/skip" && wt) return { ...out, poll: { t: "out", chat: chatId, reason: "", ...asEv } };
   if (!text.startsWith("/")) {
-    if (bc && !(wt && Date.parse(wt) > Date.parse(bc.at))) return { ...out, poll: { t: "bctext", chat: chatId, text: text.slice(0, 3000), ...asEv } };
-    if (wt) return { ...out, poll: { t: "out", chat: chatId, reason: text.slice(0, 200), ...asEv } };
+    const t = latest([["vdtext", voteDraftText(vd) && vd.at], ["bctext", bc && bc.at], ["out", wt]]);
+    if (t === "vdtext") return { ...out, poll: { t, chat: chatId, text: text.slice(0, 3000), ...asEv } };
+    if (t === "bctext") return { ...out, poll: { t, chat: chatId, text: text.slice(0, 3000), ...asEv } };
+    if (t === "out") return { ...out, poll: { t, chat: chatId, reason: text.slice(0, 200), ...asEv } };
   }
   if (c === "/weather" || /^погода/i.test(text)) return { ...out, weather: { chat: chatId, ...asEv } }; // будь-кому, навіть не підключеним
   if (c === "/start") {
@@ -323,7 +342,10 @@ export function onMessage(C, m, as) {
     if (!pid || pid !== C.S.org) return say(C.S.say.adminOnly);
     return say("⚙️ Адмін", adminKb());
   }
-  if (c === "/cancel") return bc ? { ...out, poll: { t: "bccancel", chat: chatId, ...asEv } } : say("Нічого скасовувати 🙂");
+  if (c === "/cancel") {
+    const t = latest([["vdcancel", vd && vd.at], ["bccancel", bc && bc.at]]);
+    return t ? { ...out, poll: { t, chat: chatId, ...asEv } } : say("Нічого скасовувати 🙂");
+  }
   // команди організатора (немає в меню); організатор — гравець settings.org з підключеним ботом
   if (c === "/poll" || c === "/endpoll") {
     if (!pid || pid !== C.S.org) return say(C.S.say.adminOnly);

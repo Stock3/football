@@ -76,7 +76,7 @@ const strip = (r) => JSON.stringify({ msgs: r.msgs, ops: r.ops, poll: r.poll, we
 
 test("кнопка внизу = та сама команда: одна таблиця, однаковий результат (з емодзі-селектором і без)", () => {
   const C = C0();
-  const table = { "✅ Хочу грати": "/in", "❌ Не зможу": "/out", "👥 Хто йде": "/who", "🌦 Погода": "/weather", "💰 Баланс": "/balance", "💳 Поповнити": "/topup", "🔕 Відписатися": "/stop", "📊 Статистика": "/stats" };
+  const table = { "✅ Хочу грати": "/in", "❌ Не зможу": "/out", "👥 Хто йде": "/who", "🌦 Погода": "/weather", "💰 Баланс": "/balance", "💳 Поповнити": "/topup", "🔕 Відписатися": "/stop", "📊 Статистика": "/stats", "👤 Профіль": "/profile" };
   for (const [btn, cmd] of Object.entries(table)) {
     assert.equal(strip(core.onMessage(C, pm(btn))), strip(core.onMessage(C, pm(cmd))), btn);
     assert.equal(strip(core.onMessage(C, pm(btn.replace(" ", "️ ")))), strip(core.onMessage(C, pm(cmd))), btn + " з селектором");
@@ -91,6 +91,10 @@ test("кнопка внизу = та сама команда: одна табл�
   assert.match(core.onMessage(C, pm("💰 Баланс")).msgs[0].text, /^💰 Баланс: /);
   assert.equal(core.onMessage(C, pm("💳 Поповнити")).msgs[0].kb.inline_keyboard[0][0].text, "💳 Поповнити");
   assert.deepEqual(core.onMessage(C, pm("🔕 Відписатися")).ops, [{ op: "unlink", pid: "p2" }]);
+  // «👤 Профіль» — той самий обробник, що /profile: текст + інлайн web_app «✏️ Редагувати профіль» (initData передає саме вона)
+  const pr = core.onMessage(C, pm("👤 Профіль")).msgs[0];
+  assert.match(pr.text, /Твій профіль/);
+  assert.deepEqual(pr.kb, { inline_keyboard: [[{ text: "✏️ Редагувати профіль", web_app: { url: "https://stock3.github.io/football/profile.html" } }]] });
   // невідомому — підказка, як і для команд
   assert.match(core.onMessage(C, pm("✅ Хочу грати", 999)).msgs[0].text, /Я тебе ще не знаю/);
   // команди й текст без кнопок працюють як раніше
@@ -98,16 +102,17 @@ test("кнопка внизу = та сама команда: одна табл�
   assert.equal(core.onMessage(C, pm("хочу грати")).poll.t, "in");
 });
 
-test("/start: гравець — клавіатура 3 рядки без «Відписатися» й «Поповнити»; організатор — те саме + «⚙️ Адмін»; постійна й підганяється; /stop її прибирає", () => {
+test("/start: гравець — клавіатура 4 рядки (останній — «👤 Профіль») без «Відписатися» й «Поповнити»; організатор — «👤 Профіль» і «⚙️ Адмін»; постійна й підганяється; /stop її прибирає", () => {
   const C = C0({ tg: {} });
   const rows = (r) => r.msgs[0].kb.keyboard.map((x) => x.map((b) => b.text));
   const p = core.onMessage(C, pm("/start p2", 555));
-  assert.deepEqual(rows(p), [["✅ Хочу грати", "❌ Не зможу"], ["👥 Хто йде", "🌦 Погода"], ["💰 Баланс", "📊 Статистика"]]);
+  assert.deepEqual(rows(p), [["✅ Хочу грати", "❌ Не зможу"], ["👥 Хто йде", "🌦 Погода"], ["💰 Баланс", "📊 Статистика"], ["👤 Профіль"]]);
+  assert.ok(p.msgs[0].kb.keyboard.flat().every((b) => !b.web_app), "лише текстові кнопки (web_app у reply-клавіатурі не передає initData надійно)");
   assert.ok(!p.msgs[0].kb.is_persistent);
   assert.equal(p.msgs[0].kb.resize_keyboard, true);
   assert.match(p.msgs[0].text, /Привіт, Борис!/);
   const a = core.onMessage(C, pm("/start p1", 556));
-  assert.deepEqual(rows(a), [["✅ Хочу грати", "❌ Не зможу"], ["👥 Хто йде", "🌦 Погода"], ["💰 Баланс", "📊 Статистика"], ["⚙️ Адмін"]]);
+  assert.deepEqual(rows(a), [["✅ Хочу грати", "❌ Не зможу"], ["👥 Хто йде", "🌦 Погода"], ["💰 Баланс", "📊 Статистика"], ["👤 Профіль", "⚙️ Адмін"]]);
   // повторний /start уже підключеного — клавіатуру надсилає знову
   assert.ok(core.onMessage(C0(), pm("/start p2", 102)).msgs[0].kb.keyboard);
   assert.deepEqual(core.onMessage(C0(), pm("/stop", 102)).msgs[0].kb, { remove_keyboard: true });
@@ -175,7 +180,7 @@ test("адмін-функції лише для організатора: кно
   await say("/admin", 102);
   assert.equal(last(w).text, ADM);
   const c0 = w.commits.length;
-  for (const d of ["adm:menu", "adm:poll", "adm:end", "adm:no", "adm:no:p2", "adm:bc", "bc:all", "bc:game", "bc:ok:x", "bc:x"]) {
+  for (const d of ["adm:menu", "adm:poll", "adm:end", "adm:no", "adm:no:p2", "adm:bc", "bc:all", "bc:game", "bc:ok:x", "bc:x", "adm:vote", "vd:std", "vd:all", "vd:x", "vd:ok:x"]) {
     await press(d, 102);
     assert.equal(answers(w).at(-1).text, ADM, d);
   }
@@ -198,7 +203,7 @@ test("«⚙️ Адмін» → інлайн-меню; «Почати/Закри
   const w = mockWorld();
   await say("⚙️ Адмін");
   assert.equal(last(w).chat_id, ADMIN);
-  assert.deepEqual(labels(last(w).reply_markup), ["Почати опитування", "Закрити опитування", "Не зможе", "📣 Розсилка"]);
+  assert.deepEqual(labels(last(w).reply_markup), ["Почати опитування", "Закрити опитування", "Не зможе", "📣 Розсилка", "🗳 Опитування"]);
   await press("adm:poll");
   assert.equal(tgState(w).poll.open, true);
   assert.equal(dataState(w).games[0].id, GID);

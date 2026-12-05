@@ -1,7 +1,7 @@
 // Telegram-бот «Пʼятниця 5×5» на Cloudflare Workers: webhook (миттєві відповіді) + cron кожні 15 хв.
 // Власного сховища немає: data.json, index.html (блок DEF) і tg.json читаються й пишуться в репозиторії
 // через GitHub API: читання — Contents API, запис — Git Data API, усі змінені файли одним комітом (ghCommit). Логіка — у core.js і poll.js (опитування;
-// «🦁 Лев матчу» — lion.js, «🏅 Досягнення» — achbot.js, обидва через poll.step); тут лише мережа.
+// «🦁 Лев матчу» — lion.js, «🏅 Досягнення» — achbot.js, «🗳 Опитування» організатора — vote.js, усі через poll.step); тут лише мережа.
 //
 // Ендпоінти:
 //   POST /tg      — webhook Telegram (перевірка X-Telegram-Bot-Api-Secret-Token)
@@ -154,13 +154,15 @@ async function pollRun(env, ev) {
       catch (err) { if (!/not modified/i.test(err.message)) throw err; }
     });
   }
-  const sent = [], failed = [], nobot = [], bcFailed = [], lv = { gid: null, sent: {}, failed: [] };
+  const sent = [], failed = [], nobot = [], bcFailed = [], lv = { gid: null, sent: {}, failed: [] }, vt = { id: null, sent: {}, failed: [], adm: null };
   for (const m of r.msgs) {
     const res = await safe("deliver", () => deliver(env, C, m)), ok = !!res; // res — message_id (або true), false — не дійшло
     if (m.pid && !m.admin) (ok ? sent : failed).push(m.name);
     if (!ok && m.inv) nobot.push(m.inv);
     if (!ok && m.bc) bcFailed.push(m.name);
     if (m.lv) { lv.gid = m.lv; if (ok) lv.sent[m.pid] = typeof res === "number" ? res : null; else lv.failed.push(m.pid); }
+    if (m.vt) { vt.id = m.vt; if (ok) vt.sent[m.pid] = typeof res === "number" ? res : null; else vt.failed.push(m.pid); }
+    if (m.vadm) { vt.id = m.vadm; if (typeof res === "number") vt.adm = res; }
   }
   // розсилка: організатору — кому не дійшло (заблокував бота тощо)
   const ac = core.adminChat(C);
@@ -169,6 +171,8 @@ async function pollRun(env, ev) {
   if (nobot.length) await safe("nobot", () => pollRun(env, { t: "nobot", pids: nobot }));
   // 🦁 бюлетені «Лев матчу» розіслано: запамʼятати id повідомлень (наприкінці невикористані редагуються), кому не дійшло — не голосує
   if (lv.gid) await safe("лев матчу", () => pollRun(env, { t: "lionmsg", ...lv }));
+  // 🗳 опитування організатора розіслано: id повідомлень (голоси й закриття їх редагують), кому не дійшло — геть з опитування
+  if (vt.id) await safe("опитування", () => pollRun(env, { t: "votemsg", ...vt }));
   return { sent, failed };
 }
 

@@ -25,13 +25,16 @@
 //   bctext / bccancel (текст розсилки й /cancel), а кнопки «adm:…»/«bc:…» (меню адміна, розсилка) — у cb → admin.js; розсилка — tg.bc.
 //   lion / lionmsg і кнопки «lv:…» — голосування «🦁 Лев матчу» (lion.js; стан — tg.lion, результат — games[].lion/lv).
 //   ach — 🏅 нові досягнення (achbot.js; стан — tg.ach).
+//   vdtext / vdcancel / votemsg і кнопки «vd:…»/«vp:…» — 🗳 опитування організатора (vote.js; стан — tg.voteDraft, tg.vote);
+//   tick ще закриває його через 7 днів і прибирає закрите.
 // Режим тесту (settings.testMode): ev.as — id гравця, від імені якого діє адмін (/as; кнопка в перенаправленому повідомленні несе id
 //   гравця третьою частиною callback_data «дія|гра|гравець»). Події не з чату адміна ігноруються.
-import { fill, pick, nameOf, gameIds, gameVars, dmon, played, inQuiet, nextFriday, addDays, gameTime, DAYS, chatFor, testOn, testBlocked, bcActive } from "./core.js";
+import { fill, pick, nameOf, gameIds, gameVars, dmon, played, inQuiet, nextFriday, addDays, gameTime, DAYS, chatFor, testOn, testBlocked, bcActive, voteDraftActive } from "./core.js";
 import * as admin from "./admin.js";
 import * as stats from "./stats.js";
 import * as lion from "./lion.js";
 import * as achbot from "./achbot.js";
+import * as vote from "./vote.js";
 
 export const REMIND_AFTER_H = 3;
 const H = 3600e3;
@@ -113,6 +116,7 @@ const laterKb = (gid, day) => kb([LATER_OPTS[day ? "day" : "other"].map((m) => [
 export function step(C, ev) {
   const tg = clone(C.tg);
   if (tg.bc && !bcActive(tg, C.now.getTime())) delete tg.bc; // розсилка, що застрягла (годину без дій), — прибрати
+  if (tg.voteDraft && !voteDraftActive(tg, C.now.getTime())) delete tg.voteDraft; // так само чернетка 🗳 опитування
   const X = {
     C, ev, D: clone(C.data), tg, P: tg.poll || null, now: C.now.toISOString(),
     msgs: [], edits: [], answer: null, weather: null, head: [], tail: [], left: [], notes: [], dnotes: [],
@@ -120,10 +124,10 @@ export function step(C, ev) {
   X.pid = Object.keys(tg.chats).find((k) => tg.chats[k].id === ev.chat) || null;
   X.as = null;
   // режим тесту: адмін діє від імені гравця — ev.as (/as) або остання частина callback_data
-  // («дія|гра|гравець»; у кнопок без гри — «adm:…», «bc:…», «st:…», «lv:…» — це «дія|гравець»)
+  // («дія|гра|гравець»; у кнопок без гри — «adm:…», «bc:…», «st:…», «lv:…», «vd:…», «vp:…» — це «дія|гравець»)
   if (testOn(C) && !testBlocked(C, ev.chat) && ev.chat != null) {
     const parts = ev.t === "cb" ? String(ev.data || "").split("|") : [];
-    const tag = /^(adm|bc|st|lv):/.test(parts[0] || "") ? parts[1] : parts[2];
+    const tag = /^(adm|bc|st|lv|vd|vp):/.test(parts[0] || "") ? parts[1] : parts[2];
     const as = ev.as || tag;
     if (as && C.players[as]) { X.as = as; X.pid = as; }
   }
@@ -409,6 +413,8 @@ const HANDLERS = {
     if (/^(adm|bc):/.test(a)) return admin.cb(X, ev, HOOK);
     if (/^st:/.test(a)) return stats.cb(X, ev, edit); // статистика — будь-кому, без змін стану
     if (/^lv:/.test(a)) return lion.cb(X, ev, HOOK); // 🦁 лев матчу — голос
+    if (/^vd:/.test(a)) return vote.draftCb(X, ev, HOOK); // 🗳 опитування організатора: чернетка
+    if (/^vp:/.test(a)) return vote.cb(X, ev, HOOK); // 🗳 голос, 🔄, закриття
     if (a === "w") { const wg = X.D.games.find((x) => x.id === gid); X.weather = { chat: ev.chat, date: wg && !played(wg) ? wg.date : null, ...(X.as ? { as: X.as } : {}) }; return; }
     if (!X.pid) { X.answer.text = "Я тебе ще не знаю 🙂 Натисни /start"; return; }
     const g = game(X);
@@ -454,6 +460,9 @@ const HANDLERS = {
   },
   bctext: (X, ev) => admin.text(X, ev, HOOK),
   bccancel: (X, ev) => (X.pid && X.pid === X.C.S.org ? admin.cancel(X, ev) : reply(X, ev.chat, say(X, "adminOnly"))),
+  vdtext: (X, ev) => vote.text(X, ev),
+  vdcancel: (X, ev) => (X.pid && X.pid === X.C.S.org ? vote.cancel(X, ev) : reply(X, ev.chat, say(X, "adminOnly"))),
+  votemsg: (X, ev) => vote.delivered(X, ev),
   testreset(X) {
     if (!testOn(X.C)) { X.head.push("ℹ️ /testreset працює лише в режимі тесту"); return; }
     const gid = X.P && X.P.game;
@@ -477,6 +486,7 @@ const HANDLERS = {
   // У день гри: тихі години не діють; з poll.dayFrom мовчазним (ans null) — нагадування кожні poll.dayEvery хв,
   // поки не відповіли, організатор не відмітив (меню адміна, сайт) або склад не зібрано; «пізніше» теж чекає dayFrom.
   tick(X) {
+    vote.maintain(X, HOOK); // 🗳 опитування організатора: закрити через 7 днів, закрите — прибрати
     const q = quiet(X);
     if (!q && S(X).poll.auto) autoStart(X);
     const g = game(X);
@@ -511,7 +521,7 @@ const HANDLERS = {
 };
 
 // Що потрібно admin.js від опитування (меню адміна)
-const HOOK = { start: (X) => start(X, false), end: (X) => HANDLERS.end(X), game, current, markNo, toP, edit, ach: (X) => achbot.maintain(X, HOOK) };
+const HOOK = { start: (X) => start(X, false), end: (X) => HANDLERS.end(X), game, current, markNo, toP, edit, ach: (X) => achbot.maintain(X, HOOK), voteMenu: (X, ev) => vote.menu(X, ev) };
 
 function start(X, auto) {
   const C = X.C, date = pollDate(C), N = need(C);
