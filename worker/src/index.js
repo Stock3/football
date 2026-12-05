@@ -154,12 +154,13 @@ async function pollRun(env, ev) {
       catch (err) { if (!/not modified/i.test(err.message)) throw err; }
     });
   }
-  const sent = [], failed = [], nobot = [], bcFailed = [], lv = { gid: null, sent: {}, failed: [] }, vt = { id: null, sent: {}, failed: [], adm: null };
+  const sent = [], failed = [], nobot = [], bcFailed = [], sumFailed = [], lv = { gid: null, sent: {}, failed: [] }, vt = { id: null, sent: {}, failed: [], adm: null };
   for (const m of r.msgs) {
     const res = await safe("deliver", () => deliver(env, C, m)), ok = !!res; // res — message_id (або true), false — не дійшло
     if (m.pid && !m.admin) (ok ? sent : failed).push(m.name);
     if (!ok && m.inv) nobot.push(m.inv);
-    if (!ok && m.bc) bcFailed.push(m.name);
+    if (!ok && m.bc && !m.sum) bcFailed.push(m.name);
+    if (!ok && m.sum) sumFailed.push(m.name);
     if (m.lv) { lv.gid = m.lv; if (ok) lv.sent[m.pid] = typeof res === "number" ? res : null; else lv.failed.push(m.pid); }
     if (m.vt) { vt.id = m.vt; if (ok) vt.sent[m.pid] = typeof res === "number" ? res : null; else vt.failed.push(m.pid); }
     if (m.vadm) { vt.id = m.vadm; if (typeof res === "number") vt.adm = res; }
@@ -167,6 +168,7 @@ async function pollRun(env, ev) {
   // розсилка: організатору — кому не дійшло (заблокував бота тощо)
   const ac = core.adminChat(C);
   if (bcFailed.length && ac != null) await safe("розсилка", () => tgSend(env, ac, "⚠️ Розсилка не дійшла: " + bcFailed.join(", ")));
+  if (sumFailed.length && ac != null) await safe("підсумки сезону", () => tgSend(env, ac, "⚠️ Підсумки сезону не дійшли: " + sumFailed.join(", ")));
   if (r.weather) await safe("погода", () => sendWeather(env, C, r.weather.chat, r.weather.date, r.weather.as));
   if (nobot.length) await safe("nobot", () => pollRun(env, { t: "nobot", pids: nobot }));
   // 🦁 бюлетені «Лев матчу» розіслано: запамʼятати id повідомлень (наприкінці невикористані редагуються), кому не дійшло — не голосує

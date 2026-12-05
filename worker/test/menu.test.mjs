@@ -203,7 +203,7 @@ test("«⚙️ Адмін» → інлайн-меню; «Почати/Закри
   const w = mockWorld();
   await say("⚙️ Адмін");
   assert.equal(last(w).chat_id, ADMIN);
-  assert.deepEqual(labels(last(w).reply_markup), ["Почати опитування", "Закрити опитування", "Не зможе", "📣 Розсилка", "🗳 Опитування"]);
+  assert.deepEqual(labels(last(w).reply_markup), ["Почати опитування", "Закрити опитування", "Не зможе", "📣 Розсилка", "🗳 Опитування", "📊 Підсумки сезону"]);
   await press("adm:poll");
   assert.equal(tgState(w).poll.open, true);
   assert.equal(dataState(w).games[0].id, GID);

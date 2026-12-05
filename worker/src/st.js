@@ -144,7 +144,69 @@ export const ST = (/*ST*/function(){
   function profileElo(o,allGames,id,season){
     var E=elo(allGames); o.elo={cur:eloCur(E,id),p:eloOf(E,id,season),rank:eloRank(E,season,id,minGames(o.games.length)),played:!!E.h[id]};
   }
+  /* ---- 📊 Підсумки сезону ----
+     місця 1–3 з поділом (місце = 1 + скільки строго кращих; рівні — одна група): items [{id,v,…}] → [{place,items}] */
+  function topPlaces(items){
+    var s=items.slice().sort(function(a,b){return b.v-a.v||(a.id<b.id?-1:a.id>b.id?1:0);}), out=[];
+    for(var i=0;i<s.length;i++){
+      var g=out[out.length-1];
+      if(g&&g.items[0].v===s[i].v)g.items.push(s[i]);
+      else if(i<3)out.push({place:i+1,items:[s[i]]});
+      else break;
+    }
+    return out;
+  }
+  function firstPlace(items){var t=topPlaces(items);return t.length?t[0].items:[];}
+  /* усе з зіграних ігор сезону season (рік); ach — блок ACH (необовʼязково: без нього досягнень немає).
+     n, goals, avg, gy/gb — голи жовтих/синіх, yw/bw/dr — перемоги жовтих/синіх і нічиї;
+     top/rout — найрезультативніші ігри / найбільші розгроми [{gid,date,sy,sb,t,m}] (усі рівні, за датою);
+     games, pct (лише g ≥ mg = 40% ігор сезону, вгору), elo (рейтинг після останньої гри сезону), lions, ach — місця 1–3 [{place,items}];
+     gain — найбільший приріст Elo за сезон, streak — найдовша серія перемог {v,from,to}, pair — найкраща пара (≥ pairMin ігор разом) {a,b,w,g,v}: лише перше місце (усі рівні);
+     novices — перша гра взагалі в цьому сезоні (у першому сезоні з даними — порожньо); players — різних гравців */
+  function seasonSummary(games,players,season,ach){
+    var all=(games||[]).filter(played).sort(byDateId), P=all.filter(function(g){return inSeason(g,season);});
+    var o={season:season,n:P.length,goals:0,avg:0,gy:0,gb:0,yw:0,bw:0,dr:0,top:[],rout:[],games:[],pct:[],mg:Math.ceil(P.length*2/5),elo:[],gain:[],lions:[],ach:[],streak:[],pair:[],pairMin:10,novices:[],players:0};
+    if(!P.length)return o;
+    var maxT=-1, maxM=0;
+    P.forEach(function(g){
+      var y=+g.sy, b=+g.sb, x={gid:g.id,date:g.date,sy:y,sb:b,t:y+b,m:Math.abs(y-b)};
+      o.gy+=y; o.gb+=b; if(y>b)o.yw++; else if(b>y)o.bw++; else o.dr++;
+      if(x.t>maxT){maxT=x.t;o.top=[x];}else if(x.t===maxT)o.top.push(x);
+      if(x.m>0&&x.m>maxM){maxM=x.m;o.rout=[x];}else if(x.m>0&&x.m===maxM)o.rout.push(x);
+    });
+    o.goals=o.gy+o.gb; o.avg=o.goals/o.n;
+    var data=stats(P), ids=Object.keys(data.players).sort();
+    o.players=ids.length;
+    o.games=topPlaces(ids.map(function(id){return {id:id,v:data.players[id].g};}));
+    o.pct=topPlaces(ids.filter(function(id){return data.players[id].g>=o.mg;}).map(function(id){var p=data.players[id];return {id:id,v:p.w/p.g,w:p.w,g:p.g};}));
+    var E=elo(games), eo=[];
+    ids.forEach(function(id){var e=eloOf(E,id,season);if(e)eo.push({id:id,v:Math.round(e.r),d:Math.round(e.d)});});
+    o.elo=topPlaces(eo);
+    o.gain=firstPlace(eo.filter(function(x){return x.d>0;}).map(function(x){return {id:x.id,v:x.d};}));
+    var L=lions(games,season);
+    o.lions=topPlaces(Object.keys(L).map(function(id){return {id:id,v:L[id]};}));
+    if(ach&&ach.all){
+      var A=ach.all(games,players), ac=[];
+      Object.keys(A).forEach(function(id){var n=A[id].filter(function(e){return inSeason(e,season);}).length;if(n)ac.push({id:id,v:n});});
+      o.ach=topPlaces(ac);
+    }
+    var sk=[];
+    ids.forEach(function(id){
+      var run=0, from=null, best={v:0};
+      P.forEach(function(g){
+        var s=onTeam(g,id); if(!s)return;
+        if(res(g,s).r==="w"){if(!run)from=g.date;run++;if(run>best.v)best={id:id,v:run,from:from,to:g.date};}else run=0;
+      });
+      if(best.v>=2)sk.push(best);
+    });
+    o.streak=firstPlace(sk);
+    o.pair=firstPlace(Object.keys(data.pairs).map(function(k){var q=data.pairs[k];return {id:k,a:q.a,b:q.b,w:q.w,g:q.g,v:q.w/q.g};}).filter(function(q){return q.g>=o.pairMin;}));
+    /* у першому сезоні з даними новачки — усі: порівнювати немає з чим, тож список порожній */
+    if(!inSeason(all[0],season))o.novices=ids.filter(function(id){var f=first(all,id);return f&&inSeason(f,season);});
+    return o;
+  }
   return {MS:MS,played:played,onTeam:onTeam,sorted:sorted,res:res,pts:pts,minGames:minGames,nextMs:nextMs,years:years,defSeason:defSeason,inSeason:inSeason,period:period,
     stats:stats,rank:rank,mates:mates,rivals:rivals,foes:foes,last:last,first:first,profile:profile,isLion:isLion,lions:lions,lionsOf:lionsOf,lionLeaders:lionLeaders,
-    ELO0:ELO0,ELOK:ELOK,eloG:eloG,eloExp:eloExp,elo:elo,eloCur:eloCur,eloAt:eloAt,eloOf:eloOf,eloRank:eloRank};
+    ELO0:ELO0,ELOK:ELOK,eloG:eloG,eloExp:eloExp,elo:elo,eloCur:eloCur,eloAt:eloAt,eloOf:eloOf,eloRank:eloRank,
+    topPlaces:topPlaces,seasonSummary:seasonSummary};
 }/*/ST*/)();

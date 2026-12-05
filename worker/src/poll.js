@@ -117,6 +117,7 @@ export function step(C, ev) {
   const tg = clone(C.tg);
   if (tg.bc && !bcActive(tg, C.now.getTime())) delete tg.bc; // розсилка, що застрягла (годину без дій), — прибрати
   if (tg.voteDraft && !voteDraftActive(tg, C.now.getTime())) delete tg.voteDraft; // так само чернетка 🗳 опитування
+  if (tg.sum && !admin.sumActive(tg, C.now.getTime())) delete tg.sum; // і перегляд 📊 підсумків сезону
   const X = {
     C, ev, D: clone(C.data), tg, P: tg.poll || null, now: C.now.toISOString(),
     msgs: [], edits: [], answer: null, weather: null, head: [], tail: [], left: [], notes: [], dnotes: [],

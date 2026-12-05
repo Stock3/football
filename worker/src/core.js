@@ -106,6 +106,7 @@ export function normState(tg) {
   if (tg.achT && typeof tg.achT === "object") s.achT = JSON.parse(JSON.stringify(tg.achT));
   if (tg.vote && typeof tg.vote === "object") s.vote = JSON.parse(JSON.stringify(tg.vote));
   if (tg.voteDraft && typeof tg.voteDraft === "object") s.voteDraft = JSON.parse(JSON.stringify(tg.voteDraft));
+  if (tg.sum && typeof tg.sum === "object") s.sum = JSON.parse(JSON.stringify(tg.sum)); // 📊 перегляд підсумків сезону
   return s;
 }
 const sentGet = (tg, gid, pid) => { const x = tg.sent[gid] && tg.sent[gid][pid]; return { thx: x && x.thx, pg: x && x.pg, soon: x && x.soon, r: (x && x.r) || [] }; };
@@ -265,7 +266,7 @@ export const mainKb = (admin, C) => {
 export const adminKb = () => ({ inline_keyboard: [
   [{ text: "Почати опитування", callback_data: "adm:poll" }, { text: "Закрити опитування", callback_data: "adm:end" }],
   [{ text: "Не зможе", callback_data: "adm:no" }, { text: "📣 Розсилка", callback_data: "adm:bc" }],
-  [{ text: "🗳 Опитування", callback_data: "adm:vote" }],
+  [{ text: "🗳 Опитування", callback_data: "adm:vote" }, { text: "📊 Підсумки сезону", callback_data: "adm:sum" }],
 ] });
 // Розсилка, що готується (tg.bc), живе годину від останньої дії: інакше повідомлення адміна через тиждень стало б її текстом
 export const BC_TTL = 60 * 60e3;

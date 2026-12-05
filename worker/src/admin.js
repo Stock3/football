@@ -6,7 +6,13 @@
 //   наступне повідомлення адміна — текст → bc {step:"preview", text, ids, id} + перегляд «Отримають N: імена» [Надіслати][Скасувати] →
 //   «Надіслати»: msgs усім з ids, bc прибрано. Повідомлення йдуть через deliver() (режим тесту — адміну з «👤 для Імʼя:»), тихі години не діють.
 //   callback_data — «adm:…» / «bc:…» (без «|»: у режимі тесту третя частина через «|» — id гравця).
-import { fill, nameOf, gameIds, chatFor, testOn, adminKb, mainKb } from "./core.js";
+//
+// 📊 Підсумки сезону (текст — summary.js, розрахунок — ST.seasonSummary): «📊 Підсумки сезону» (adm:sum) → кнопки сезонів
+//   із зіграними іграми (adm:sum:<сезон>) → перегляд у тому ж повідомленні: текст, як його побачать гравці, «(сезон ще не завершено)»
+//   лише тут, «Отримають N: імена» (усі підключені) [📤 Надіслати adm:sok:<id>][✖️ Скасувати adm:sx]; стан — tg.sum {season, ids, id, at}
+//   (TTL годину, як bc). «Надіслати» — як розсилка: msgs з bc:true і клавіатурою внизу, спершу коміт без tg.sum (повтор не дублює).
+import { fill, nameOf, gameIds, chatFor, testOn, adminKb, mainKb, BC_TTL } from "./core.js";
+import * as summary from "./summary.js";
 
 const kbOf = (rows) => ({ inline_keyboard: rows.map((r) => r.map(([text, data]) => ({ text, callback_data: data }))) });
 export const AUD = { all: "Усім підключеним", game: "Учасникам гри" };
@@ -36,6 +42,7 @@ export function cb(X, ev, H) {
     if (b === "poll") return H.start(X);
     if (b === "end") return H.end(X);
     if (b === "vote") return H.voteMenu(X, ev); // 🗳 опитування організатора (vote.js)
+    if (b === "sum" || b === "sok" || b === "sx") return sum(X, ev, b, c, edit, ans, H);
     if (b === "bc") return edit("📣 Розсилка. Кому?", kbOf([[[AUD.all, "bc:all"], [AUD.game, "bc:game"]], [["Скасувати", "bc:x"]]]));
     if (b === "no") { // «Не зможе»: у грі (✅) і запрошені, що тримають місце (⏳ не відповів, 🕐 пізніше, 📵 без бота)
       const g = H.game(X);
@@ -86,6 +93,42 @@ export function cb(X, ev, H) {
     delete X.tg.bc; note();
     return edit(`📤 Розсилку надіслано: ${ids.length}\n${names(C, ids)}`);
   }
+}
+
+// 📊 Підсумки сезону: adm:sum (вибір сезону) | adm:sum:<сезон> (перегляд) | adm:sok:<id> (надіслати) | adm:sx (скасувати)
+export const sumActive = (tg, now) => { const s = tg && tg.sum; return s && now - Date.parse(s.at) < BC_TTL ? s : null; };
+function sum(X, ev, b, c, edit, ans, H) {
+  const C = X.C, note = (t) => X.notes.push(t || "підсумки сезону");
+  if (b === "sx") {
+    if (X.tg.sum) { delete X.tg.sum; note(); }
+    return edit("📊 Підсумки сезону — скасовано");
+  }
+  if (b === "sok") {
+    const s = X.tg.sum;
+    if (!s || s.id !== c) return ans("Уже неактуально");
+    const ids = s.ids.filter((pid) => chatFor(C, pid)); // хто встиг відключитись — вже без повідомлення
+    const t = summary.text(C, s.season);
+    for (const pid of ids) H.toP(X, pid, t, mainKb(pid === C.S.org, C), { bc: true, sum: true, html: true });
+    delete X.tg.sum; note(`підсумки сезону ${s.season} розіслано`);
+    return edit(`📤 Підсумки сезону ${s.season} надіслано: ${ids.length}
+${names(C, ids)}`);
+  }
+  const list = summary.seasons(C);
+  if (!c) {
+    if (!list.length) return ans("Ще немає зіграних ігор");
+    const rows = [];
+    for (let i = 0; i < list.length; i += 2) rows.push(list.slice(i, i + 2).map((y) => ["Сезон " + y, "adm:sum:" + y]));
+    rows.push([["← Назад", "adm:menu"]]);
+    return edit("📊 Підсумки сезону. Який сезон?", kbOf(rows));
+  }
+  if (!list.includes(c)) return ans("Уже неактуально");
+  const { ids } = audience(C, "all");
+  if (!ids.length) return ans("Нікому надсилати — ніхто не підключений");
+  const id = C.now.getTime().toString(36); // кнопка «Надіслати» належить саме цьому перегляду
+  X.tg.sum = { season: c, ids, id, at: X.now };
+  note();
+  X.edits.push({ chat: ev.chat, msg: ev.msg, text: summary.preview(C, c, ids), html: true,
+    kb: kbOf([[["📤 Надіслати", "adm:sok:" + id], ["✖️ Скасувати", "adm:sx"]], [["← Інший сезон", "adm:sum"]]]) });
 }
 
 // Текст розсилки (наступне повідомлення адміна в кроці text/preview) → перегляд
