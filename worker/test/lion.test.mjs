@@ -151,7 +151,7 @@ test("лев: один голос, змінити не можна, за себе
   await notify({ mode: "played", game: GID });
   const mid = tgState(w).lion.msg.p2;
   await press(`lv:${GID}:p2`, 102, mid);
-  assert.equal(answers(w).at(-1), "За себе не можна 🙂");
+  assert.equal(answers(w).at(-1), "", "мовчки ігнорується");
   assert.deepEqual(tgState(w).lion.votes, {});
   await vote(w, "Борис", "Гліб");
   assert.deepEqual(tgState(w).lion.votes, { p2: "p4" });
@@ -163,7 +163,8 @@ test("лев: один голос, змінити не можна, за себе
   assert.deepEqual(tgState(w).lion.votes, { p2: "p4" }, "голос не змінився");
   // хто не грав / без бюлетеня
   await press(`lv:${GID}:p1`, 107, 1);
-  assert.equal(answers(w).at(-1), "Ти не голосуєш у цій грі");
+  assert.equal(answers(w).at(-1), "", "мовчки ігнорується");
+  assert.deepEqual(tgState(w).lion.votes, { p2: "p4" });
   assert.ok(w.commits.some((c) => c.message === "Бот: лев матчу: голос" && c.files.join() === "tg.json"));
 });
 

@@ -123,10 +123,10 @@ export function cb(X, ev, H) {
   const L = active(X), m = { chat: ev.chat, msg: ev.msg };
   if (!X.pid) { X.answer.text = "Я тебе ще не знаю 🙂 Натисни /start"; return; }
   if (!L || L.gid !== gid || due(X, L)) { X.answer.text = CLOSED; return; }
-  if (!L.ids.includes(X.pid)) { X.answer.text = "Ти не голосуєш у цій грі"; return; }
   if (L.votes[X.pid]) { X.answer.text = "Ти вже проголосував"; return; }
+  // бюлетень отримують лише учасники гри й без себе в списку — тож інше натискання (стара чи чужа кнопка) мовчки ігноруємо
   const g = gameOf(X, gid);
-  if (!g || cand === X.pid || !realIds(g).includes(cand)) { X.answer.text = cand === X.pid ? "За себе не можна 🙂" : "Уже неактуально"; return; }
+  if (!L.ids.includes(X.pid) || !g || cand === X.pid || !realIds(g).includes(cand)) return;
   L.votes[X.pid] = cand;
   H.edit(X, m, VOTED);
   X.answer.text = VOTED;
