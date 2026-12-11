@@ -508,7 +508,7 @@
  ],
  "poll": {
   "game": "g20261211",
-  "open": true,
+  "open": false,
   "startedAt": "2026-12-10T08:30:19.973Z",
   "announced": null,
   "short": false,
@@ -610,7 +610,8 @@
     "nobot": true
    }
   },
-  "empty": true
+  "empty": true,
+  "closedAt": "2026-12-11T11:07:10.171Z"
  },
  "ach": {
   "p1": [
