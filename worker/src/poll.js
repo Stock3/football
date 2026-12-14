@@ -17,10 +17,10 @@
 //   reqTold — гравцю з черги вже сказано «Нас уже {count} ✅ … ти в черзі» (pollFull, один раз після «Збір є»).
 //   queueFront — попросились у день гри (у старих даних — і раніше): перші на наступне вільне місце;
 //   wait — після /out чекаємо причину; empty — організатору вже сказано, що черга закінчилась;
-//   inv.msg — id повідомлення з кнопками, на яке востаннє натиснув гравець (щоб /out і /in могли його відредагувати).
+//   inv.msg — id повідомлення з кнопками: останнє запрошення чи нагадування або те, на яке натиснув гравець (щоб /out і /in могли його відредагувати).
 //
 // Події ev.t: start (/poll або автозапуск), end (/endpoll), cb (кнопка), ask (/out), out (причина або /skip), in (/in — хочу грати),
-//   who (/who), sync (сайт зберіг дані), tick (cron), nobot (не дійшло запрошення),
+//   who (/who), sync (сайт зберіг дані), tick (cron), invmsg (index.js розіслав запрошення й нагадування: id повідомлень і кому не дійшло),
 //   testreset (/testreset — лише в режимі тесту: скинути опитування й прапорці надсилання тестової гри),
 //   bctext / bccancel (текст розсилки й /cancel), а кнопки «adm:…»/«bc:…» (меню адміна, розсилка) — у cb → admin.js; розсилка — tg.bc.
 //   lion / lionmsg і кнопки «lv:…» — голосування «🦁 Лев матчу» (lion.js; стан — tg.lion, результат — games[].lion/lv).
@@ -359,6 +359,22 @@ function changed(X, g, pid, m) {
   if (count(g) < need(X.C) && (holds(X.P, g, pid) || free(X, g) > 0)) return yes(X, g, pid, m);
   full(X, g, pid, m);
 }
+// /out («❌ Не зможу» внизу чату) того, хто не в грі:
+//   запрошений без відповіді або «пізніше» — те саме, що кнопка «❌ Не зможу» під запрошенням;
+//   чекає місця — прибрати з черги; ще не запрошений — одразу «ні», щоб у цьому зборі його не запрошували.
+function decline(X, g, pid, chat) {
+  const P = X.P, inv = P.inv[pid], name = nameOf(X.C, pid);
+  if (inv && (inv.ans == null || inv.ans === "later")) { unqueue(P, pid); return no(X, g, pid, target(X, pid, null)); }
+  const queued = P.queueFront.includes(pid) || !!(inv && inv.req);
+  if (inv && !queued) return reply(X, chat, say(X, "skipAlready"));
+  if (!inv && !queued && (X.C.players[pid] || {}).active === false) return reply(X, chat, say(X, "notIn")); // неактивного й так не запрошують
+  unqueue(P, pid);
+  P.inv[pid] ??= { at: X.now, ans: "no" };
+  if (queued) edit(X, target(X, pid, null), say(X, "skipped"), changedKb(g.id));
+  X.head.push(`❌ ${name} — ` + (queued ? "більше не чекає місця" : "не зможе (ще не був запрошений)"));
+  X.notes.push(name + " не зможе");
+  reply(X, chat, say(X, "skipOk"));
+}
 // Вихід зі складу: /out, «Передумав» після «Буду», прибрано на сайті, відмітка організатора (меню адміна).
 function out(X, g, pid, reason, src, m) {
   const P = X.P, inv = P.inv[pid], name = nameOf(X.C, pid);
@@ -428,8 +444,8 @@ const HANDLERS = {
     else if (a === "c") changed(X, g, X.pid, m);
     else if (a === "r") comeBack(X, g, X.pid, m);
     const iv = X.P.inv[X.pid];
-    // id повідомлення з кнопками: після y/n/c/r — завжди оновлюємо, після інших дій — лише якщо його ще немає
-    if (iv && ev.msg != null && (["y", "n", "c", "r"].includes(a) || iv.msg == null)) iv.msg = ev.msg;
+    // id повідомлення з кнопками: після y/n/c/r/l — завжди оновлюємо, після інших дій — лише якщо його ще немає
+    if (iv && ev.msg != null && (["y", "n", "c", "r", "l"].includes(a) || iv.msg == null)) iv.msg = ev.msg;
   },
   in(X, ev) {
     const g = game(X), pid = X.pid;
@@ -443,7 +459,7 @@ const HANDLERS = {
     if (!pid) return;
     if (!X.P || !X.P.open || !g) return reply(X, ev.chat, say(X, "noPoll"));
     const inv = X.P.inv[pid];
-    if (!inGame(g, pid) && !(inv && inv.ans === "yes")) return reply(X, ev.chat, say(X, "notIn"));
+    if (!inGame(g, pid) && !(inv && inv.ans === "yes")) return decline(X, g, pid, ev.chat); // не в грі — причину не питаємо
     (X.P.wait ??= {})[pid] = X.now;
     reply(X, ev.chat, say(X, "askReason"));
   },
@@ -479,9 +495,15 @@ const HANDLERS = {
   lion: (X) => lion.maintain(X, HOOK), // після підсумку гри: закрити протерміноване голосування «Лев матчу», почати нове
   lionmsg: (X, ev) => lion.delivered(X, ev, HOOK),
   ach: (X) => achbot.maintain(X, HOOK), // 🏅 після підсумку гри й «Лева матчу»: сказати про нові досягнення (перший раз — тихо)
-  nobot(X, ev) {
-    if (!X.P) return;
-    for (const pid of ev.pids || []) { const inv = X.P.inv[pid]; if (inv && inv.ans == null && !inv.nobot) markNobot(X, pid); }
+  // Запрошення й нагадування розіслано: запамʼятати id повідомлень (їх редагують /out, /in, меню адміна); не дійшло — 📵
+  invmsg(X, ev) {
+    if (!X.P || X.P.game !== ev.game) return;
+    for (const [pid, id] of Object.entries(ev.sent || {})) {
+      const inv = X.P.inv[pid];
+      if (inv && (inv.ans == null || inv.msg == null)) inv.msg = id; // хто вже відповів кнопкою — id не чіпаємо
+    }
+    for (const pid of ev.failed || []) { const inv = X.P.inv[pid]; if (inv && inv.ans == null && !inv.nobot) markNobot(X, pid); }
+    X.notes.push("запрошення доставлено");
   },
   // Усе тут — за розкладом. Не в день гри: чекає кінця тихих годин, мовчазним — одне нагадування через 3 год.
   // У день гри: тихі години не діють; з poll.dayFrom мовчазним (ans null) — нагадування кожні poll.dayEvery хв,

@@ -3,7 +3,7 @@
 //
 // Зміни стану (tg.json) описуються операціями ({op:"link"|"unlink"|"thx"|"r"|"pg"|"slots", …}),
 // а не мутаціями: якщо запис tg.json впав з 409, index.js перечитує файл і застосовує ті самі операції ще раз.
-// Операції повідомлення (напр. «подяку надіслано») застосовуються, лише якщо Telegram прийняв повідомлення.
+// Операції повідомлення (напр. «подяку надіслано», wd — «про списання написано») застосовуються, лише якщо Telegram прийняв повідомлення.
 // Опитування «хто йде» (tg.poll і склад гри в data.json) — окремо, у poll.js.
 import { WX } from "./wx.js";
 import { BAL } from "./bal.js";
@@ -86,7 +86,7 @@ export function nextFriday(T) {
 export const gameTime = (S) => hm(S.time) || "21:00";
 
 // ---------- стан (tg.json) ----------
-// { chats: {pid: {id, u, at}}, sent: {id: {pid: {thx?, pg?, soon?, r: []}}}, slots: ["YYYY-MM-DD HH:MM"], poll?, bc?, bd?, lion?, ach?, achT?, vote?, voteDraft? }
+// { chats: {pid: {id, u, at}}, sent: {id: {pid: {thx?, wd?, pg?, soon?, r: []}}}, slots: ["YYYY-MM-DD HH:MM"], poll?, bc?, bd?, lion?, ach?, achT?, vote?, voteDraft? }
 // ach — 🏅 досягнення, про які гравцю вже сказано: {pid: [id]} (achbot.js); achT — те саме в режимі тесту (реальний ach не чіпається)
 // bd — дата («YYYY-MM-DD»), коли організатору вже написали про дні народження (окремо від sent: там id без гри/поповнення прибираються)
 // lion — голосування «🦁 Лев матчу», що триває (див. lion.js): {gid, at, until, ids, votes:{voter: candidate}, msg?:{pid: message_id}}
@@ -94,7 +94,7 @@ export const gameTime = (S) => hm(S.time) || "21:00";
 // voteDraft — опитування, що готується: {step:"q"|"opts"|"own"|"aud"|"sel"|"preview", q?, opts?, sel?[], ids?[], id?, at}
 // bc — розсилка організатора, що готується (окремо від poll.wait — причини /out): {step:"text"|"preview", aud:"all"|"game", at, id?, text?, ids?}
 // id у sent — або id гри (pg — підсумок гри зі списанням; soon — нагадування перед грою; r — нагадування про мінусовий баланс, привʼязані до останньої списаної гри),
-// або id поповнення players[].top[].id (thx — подяку за поповнення надіслано). poll — стан опитування (див. poll.js).
+// або id запису players[].top[].id (thx — подяку за поповнення надіслано; wd — про списання вручну написано). poll — стан опитування (див. poll.js).
 // r — записи «YYYY-MM-DD HH:MM» (слот розкладу) або «YYYY-MM-DD manual» (кнопка на сайті); старі — просто дата.
 export function normState(tg) {
   tg = tg && typeof tg === "object" ? tg : {};
@@ -110,7 +110,7 @@ export function normState(tg) {
   if (tg.sum && typeof tg.sum === "object") s.sum = JSON.parse(JSON.stringify(tg.sum)); // 📊 перегляд підсумків сезону
   return s;
 }
-const sentGet = (tg, gid, pid) => { const x = tg.sent[gid] && tg.sent[gid][pid]; return { thx: x && x.thx, pg: x && x.pg, soon: x && x.soon, r: (x && x.r) || [] }; };
+const sentGet = (tg, gid, pid) => { const x = tg.sent[gid] && tg.sent[gid][pid]; return { thx: x && x.thx, wd: x && x.wd, pg: x && x.pg, soon: x && x.soon, r: (x && x.r) || [] }; };
 
 // Застосувати операції до стану. Чиста функція: можна повторити на свіжому tg.json після 409.
 export function applyOps(tg, ops, data, today) {
@@ -122,6 +122,7 @@ export function applyOps(tg, ops, data, today) {
       s.chats[o.pid] = { id: o.id, u: o.u || "", at: o.at };
     } else if (o.op === "unlink") delete s.chats[o.pid];
     else if (o.op === "thx") { const x = ent(o.gid, o.pid); if (!x.thx) x.thx = o.at; }
+    else if (o.op === "wd") { const x = ent(o.gid, o.pid); if (!x.wd) x.wd = o.at; }
     else if (o.op === "pg") { const x = ent(o.gid, o.pid); if (!x.pg) x.pg = o.at; }
     else if (o.op === "soon") { const x = ent(o.gid, o.pid); if (!x.soon) x.soon = o.at; }
     else if (o.op === "bd") { if (!s.bd || o.date > s.bd) s.bd = o.date; }
@@ -134,7 +135,7 @@ export function applyOps(tg, ops, data, today) {
   const ids = new Set([...((data && data.games) || []).map((g) => g.id), ...topIds(data)]);
   for (const gid of Object.keys(s.sent)) {
     if (data && !ids.has(gid)) { delete s.sent[gid]; continue; }
-    for (const pid of Object.keys(s.sent[gid])) { const x = s.sent[gid][pid]; if (!x.thx && !x.pg && !x.soon && !(x.r || []).length) delete s.sent[gid][pid]; }
+    for (const pid of Object.keys(s.sent[gid])) { const x = s.sent[gid][pid]; if (!x.thx && !x.wd && !x.pg && !x.soon && !(x.r || []).length) delete s.sent[gid][pid]; }
     if (!Object.keys(s.sent[gid]).length) delete s.sent[gid];
   }
   return s;
@@ -148,6 +149,7 @@ export function describeOps(ops, data) {
   if (links.length) parts.push("підключено " + links.join(", "));
   if (un.length) parts.push("відключено " + un.join(", "));
   if (ops.some((o) => o.op === "thx")) parts.push("подяки за поповнення");
+  if (ops.some((o) => o.op === "wd")) parts.push("списання з балансу");
   if (ops.some((o) => o.op === "pg")) parts.push("підсумки гри");
   if (ops.some((o) => o.op === "r")) parts.push("нагадування");
   if (ops.some((o) => o.op === "soon")) parts.push("нагадування перед грою");
@@ -428,6 +430,26 @@ export function thanks(C) {
     if (!fresh.length || !chatFor(C, p.id)) continue;
     const bal = balInfo(C, p.id).bal, sum = fresh.reduce((s, t) => s + +t.a, 0);
     out.msgs.push(toPlayer(C, p.id, fill(noJar(pick(C, C.S.thanks)), { ...balVars(C, p.id, bal), amount: money(sum), date: dmon(fresh.at(-1).d) }), fresh.map((x) => ({ op: "thx", gid: x.id, pid: p.id, at }))));
+  }
+  return out;
+}
+
+// ---------- 2а. списання з балансу вручну ----------
+// Записи players[].top з прапорцем w (сайт: Баланс → «− Списати»; a < 0, n — коментар): кожен — окремим повідомленням і один раз
+// (tg.json sent[id запису][pid].wd), те саме вікно свіжості, що й у подяк. Баланс у мінусі — кнопка «💳 Поповнити».
+// Відʼємні записи без w — тихі виправлення. У режимі тесту не надсилаються (як подяки). Текст — без parse_mode, тож коментар іде як є.
+export function withdrawals(C) {
+  const out = { msgs: [], ops: [] };
+  if (testOn(C)) return out;
+  const at = C.now.toISOString();
+  for (const p of C.data.players) {
+    const fresh = BAL.tops(p).filter((t) => t.id && t.w === true && +t.a < 0 && dayDiff(t.d, C.T.date) <= THANKS_WINDOW_DAYS && !sentGet(C.tg, t.id, p.id).wd);
+    if (!fresh.length || !chatFor(C, p.id)) continue;
+    const bal = balInfo(C, p.id).bal;
+    for (const t of fresh) {
+      const v = { ...balVars(C, p.id, bal), amount: money(-t.a), comment: t.n || "", date: dmon(t.d) };
+      out.msgs.push(toPlayer(C, p.id, fill(noJar(pick(C, C.S.withdraw)), v), [{ op: "wd", gid: t.id, pid: p.id, at }], bal < 0 ? topupKb(C) : undefined));
+    }
   }
   return out;
 }

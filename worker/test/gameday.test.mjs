@@ -274,3 +274,28 @@ test("день гри: «Скажу пізніше» — 15 / 30 / 60 хв, за
   r = press(W2, "p4", "l120", fri("10:00"));
   assert.equal(r.edits[0].text, "Добре, перепитаю через 2 год 🕐");
 });
+
+// ---------- «❌ Не зможу» внизу чату в день гри ----------
+test("день гри: /out з черги дня — геть із queueFront; /out запрошеного без відповіді — нагадувань більше немає", () => {
+  const W = world(); say(W, "/poll", "p1"); allYes(W);
+  say(W, "/in", "p10", fri("10:00"));
+  say(W, "/in", "p13", fri("10:05"));
+  let r = say(W, "❌ Не зможу", "p10", fri("10:10"));
+  assert.deepEqual(P(W).queueFront, ["p13"]);
+  assert.equal(to(r, "p10")[0].text, DEF.say.skipOk);
+  assert.equal(adm(r), "❌ Їжак — більше не чекає місця");
+  assert.match(adm(out(W, "p2", fri("11:00"))), /запрошено: Леся$/);
+  r = say(W, "❌ Не зможу", "p13", fri("11:05"));
+  assert.equal(P(W).inv.p13.ans, "no");
+  assert.equal(to(r, "p13")[0].text, DEF.pollNo[0].replace("{name}", "Леся"));
+  assert.ok(!tick(W, fri("12:00")).msgs.some((m) => m.pid === "p13" || m.pid === "p10"));
+});
+test("день гри: /out ще не запрошеного — звільнене місце йому не пропонують", () => {
+  const W = world(); say(W, "/poll", "p1"); allYes(W, fri("09:30"));
+  say(W, "❌ Не зможу", "p10", fri("10:00")); // Їжак ще не запрошений
+  assert.equal(P(W).inv.p10.ans, "no");
+  assert.match(adm(out(W, "p2", fri("10:05"))), /запрошено: Іра$/);
+  const r = out(W, "p3", fri("10:10"));
+  assert.ok(!r.msgs.some((m) => m.inv === "p10"));
+  assert.match(adm(r), /Черга закінчилась/);
+});

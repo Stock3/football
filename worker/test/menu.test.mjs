@@ -137,7 +137,7 @@ test("«✅ Хочу грати» / «❌ Не зможу»: відповідь 
   clock(t, THU);
   const w = mockWorld({ data: fixture({ need: 20, games: draft(["p2"]) }) }); // місць вистачає всім: повернення без черги
   await say("/poll");
-  // Богдан (неактивний) не запрошений і не в грі: «Не зможе» → «Тебе й так немає в списку»
+  // Богдан (неактивний) не запрошений і не в грі: «Не зможу» → «Тебе й так немає в списку»
   await say("❌ Не зможу", chat("p13"));
   assert.equal(last(w).text, "Тебе й так немає в списку");
   // Борис у грі: «Хочу грати» → «Ти в грі»
@@ -151,9 +151,9 @@ test("«✅ Хочу грати» / «❌ Не зможу»: відповідь 
   assert.deepEqual(dataState(w).games[0].c, []);
   assert.equal(tgState(w).poll.inv.p2.reason, "болить спина");
   assert.equal(tgState(w).poll.wait, undefined);
-  // вдруге «Не зможе» — «й так немає», «Хочу грати» — повертає
+  // вдруге «Не зможу» — «уже записав», «Хочу грати» — повертає
   await say("❌ Не зможу", 102);
-  assert.equal(last(w).text, "Тебе й так немає в списку");
+  assert.equal(last(w).text, "Уже записав: не зможеш");
   await say("✅ Хочу грати", 102);
   assert.deepEqual(dataState(w).games[0].c, ["p2"]);
 });
@@ -570,7 +570,7 @@ test("«Не зможе» від організатора: гравець у г�
   assert.ok(dataState(w).games[0].c.includes("p2") || tgState(w).poll.inv.p2.req, "повернувся: місце або черга");
 });
 
-test("«Не зможе» від організатора: запрошений зі «пізніше» — запрошення відредаговано + одне нове повідомлення; без відповіді — лише повідомлення", async (t) => {
+test("«Не зможе» від організатора: запрошений зі «пізніше» — запрошення відредаговано + одне нове повідомлення (і без відповіді теж)", async (t) => {
   clock(t, THU);
   const w = mockWorld();
   await say("/poll");
@@ -586,11 +586,12 @@ test("«Не зможе» від організатора: запрошений 
   assert.equal(m1.length, 1);
   assert.ok(hasRet(m1[0]));
   assert.ok(edits(w).slice(ed).some((x) => x.chat_id === chat(lat) && x.message_id === 52 && x.text === "Ти пропускаєш цю гру ❌" && hasRet(x)));
-  // без відповіді (id повідомлення невідомий): лише нове повідомлення
+  // без відповіді: id запрошення запамʼятовано під час доставки — теж відредаговано
+  const mid = inv()[plain].msg;
   from = w.sent.length; ed = edits(w).length;
   await press("adm:no:" + plain, ADMIN, 33);
   assert.equal(to(w, chat(plain), from).filter((m) => /Організатор відмітив/.test(m.text)).length, 1);
-  assert.ok(!edits(w).slice(ed).some((x) => x.chat_id === chat(plain)));
+  assert.ok(edits(w).slice(ed).some((x) => x.chat_id === chat(plain) && x.message_id === mid && x.text === "Ти пропускаєш цю гру ❌"));
   // кнопка «Повернутися» після цього працює (вільне місце → «Буду»)
   await press(RET(), chat(plain), 60);
   assert.ok(dataState(w).games[0].c.includes(plain) || tgState(w).poll.inv[plain].req, "повернувся: місце або черга");
@@ -608,3 +609,23 @@ test("«Не зможе» від організатора: гравцю без �
   assert.ok(!w.sent.slice(from).some((m) => /Організатор відмітив/.test(m.text)));
   assert.equal(edits(w).slice(ed).filter((x) => x.chat_id !== ADMIN).length, 0);
 });
+
+// ---------- id запрошень і «❌ Не зможу» без жодної натиснутої кнопки ----------
+for (const testMode of [false, true]) {
+  test(`запрошення: id повідомлення запамʼятовано; «❌ Не зможу» редагує саме його${testMode ? " (режим тесту, /as)" : ""}`, async (t) => {
+    clock(t, THU);
+    const w = mockWorld({ data: fixture({ testMode }) });
+    await say("/poll");
+    const mid = tgState(w).poll.inv.p2.msg;
+    const invite = w.sent.find((m) => /Борис/.test(m.text) && m.reply_markup && m.reply_markup.inline_keyboard[0][0].text === "✅ Буду");
+    assert.ok(invite && mid > 500, "id з відповіді Telegram");
+    assert.equal(w.commits.length, 2);
+    assert.match(w.commits[1].message, /запрошення доставлено/);
+    const ed = edits(w).length;
+    if (testMode) await say("/as Борис ❌ Не зможу"); else await say("❌ Не зможу", chat("p2"));
+    assert.equal(tgState(w).poll.inv.p2.ans, "no");
+    const e = edits(w).slice(ed)[0];
+    assert.deepEqual([e.chat_id, e.message_id], [testMode ? ADMIN : chat("p2"), mid]);
+    assert.equal(e.text, (testMode ? "👤 для Борис:\n" : "") + "Ти пропускаєш цю гру ❌");
+  });
+}

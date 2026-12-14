@@ -494,8 +494,9 @@ test("webhook: /poll → гра в data.json, запрошення з кнопк
     await tgUpdate({ message: pm("/poll", 101) });
     const g = dataState(w).games.find((x) => x.id === "g20261113");
     assert.ok(g, "гру створено");
-    // одна подія — один коміт з обома файлами
-    assert.equal(w.commits.length, 1);
+    // одна подія — один коміт з обома файлами; другий крок — id розісланих запрошень
+    assert.equal(w.commits.length, 2);
+    assert.deepEqual(w.commits[1], { message: "Бот: запрошення доставлено", files: ["tg.json"] });
     assert.deepEqual(w.commits[0].files, ["data.json", "tg.json"]);
     assert.match(w.commits[0].message, /^Бот: нова гра 2026-11-13; /);
     const poll = tgState(w).poll;
@@ -607,4 +608,79 @@ test("/notify sync: рахунок внесено → підсумок гри з
   assert.ok(tgState(w).sent.g1.p2.pg);
   await quiet(async () => { j = await call({ mode: "played", game: "g1" }); });
   assert.deepEqual(j.sent, [], "вдруге не надсилає");
+});
+
+// ---------- списання з балансу вручну (players[].top з прапорцем w) ----------
+const WD = { id: "w1", d: "2026-11-10", a: -100, n: "футбол 17.12 поза графіком", w: true };
+function wdData(...entries) {
+  const data = fixture(); data.settings.bank = BANK;
+  data.players[2].top.push(...(entries.length ? entries : [WD])); // Вова: 81 поповнення − 81 за гру, далі списання
+  return data;
+}
+// поповнення й підсумок гри вже надіслані — лишаються самі списання
+const wdTg = () => ({ chats, sent: { t0: { p3: { thx: "t" } }, g1: { p1: { pg: "t" }, p2: { pg: "t" }, p3: { pg: "t" } } } });
+
+test("списання: баланс рахується тим самим BAL, w видно в історії, «останнє поповнення» — не списання; сайт = бот", () => {
+  const data = wdData(WD, { id: "c1", d: "2026-11-11", a: -5, n: "помилка" });
+  const S = core.settings(data, DEF), I = core.BAL.info(data, S, "p3");
+  assert.equal(I.bal, -105);
+  assert.deepEqual(I.hist.find((e) => e.id === "w1"), { k: "top", id: "w1", d: "2026-11-10", a: -100, n: WD.n, w: true, b: -100 });
+  assert.equal(I.hist.find((e) => e.id === "c1").w, undefined);
+  assert.equal(I.lastTop.id, "c1", "тихе виправлення — як і раніше");
+  assert.equal(core.BAL.info(wdData(), S, "p3").lastTop.id, "t0");
+  const SITE = new Function("return (" + HTML.match(/\/\*BAL\*\/[\s\S]*?\/\*\/BAL\*\//)[0] + ")();")();
+  for (const p of data.players) assert.deepEqual(SITE.info(data, S, p.id), core.BAL.info(data, S, p.id));
+});
+test("списання: одне повідомлення на запис і лише раз; мінус — кнопка «💳 Поповнити»; applyOps тримає sent.wd", () => {
+  const C = C0({ data: wdData(), tg: wdTg() });
+  const r = core.withdrawals(C);
+  assert.equal(r.msgs.length, 1);
+  assert.equal(r.msgs[0].chat, 103);
+  assert.equal(r.msgs[0].text, "💸 Списано 100 грн — футбол 17.12 поза графіком. Баланс -100 грн");
+  assert.deepEqual(r.msgs[0].kb, BTN);
+  assert.deepEqual(r.msgs[0].ops, [{ op: "wd", gid: "w1", pid: "p3", at: NOW.toISOString() }]);
+  assert.equal(core.describeOps(r.msgs[0].ops, C.data), "списання з балансу");
+  assert.equal(core.thanks(C).msgs.length, 0, "подяки за відʼємні суми немає");
+  const tg = core.applyOps(C.tg, r.msgs[0].ops, C.data, "2026-11-11");
+  assert.equal(tg.sent.w1.p3.wd, NOW.toISOString());
+  assert.equal(core.withdrawals(C0({ data: wdData(), tg })).msgs.length, 0, "вдруге не пишемо");
+  assert.equal(core.applyOps(tg, [], wdData(), "2026-11-12").sent.w1.p3.wd, NOW.toISOString(), "id із top лишається");
+  assert.equal(core.applyOps(tg, [], fixture(), "2026-11-12").sent.w1, undefined, "запис видалено — стан теж");
+});
+test("списання: кілька записів — кожен окремо; у плюсі — без кнопки; текст із налаштувань, {name} — як звертатись, коментар — як є", () => {
+  const data = wdData({ id: "w1", d: "2026-11-10", a: -10.5, n: "<b>&{balance}</b> {jar}", w: true }, { id: "w2", d: "2026-11-09", a: -2, n: "вода", w: true });
+  data.players[2].top.push({ id: "t2", d: "2026-11-09", a: 50 });
+  data.players[2].call = "Вовчик";
+  data.settings.withdraw = ["{name}: {amount} | {comment} | {balance} | {date}"];
+  const r = core.withdrawals(C0({ data, tg: wdTg() }));
+  assert.deepEqual(r.msgs.map((m) => m.text), ["Вовчик: 10,5 | <b>&{balance}</b> {jar} | 37,5 | 10 листопада", "Вовчик: 2 | вода | 37,5 | 9 листопада"]);
+  assert.ok(r.msgs.every((m) => !m.kb && !m.html), "звичайний текст: розмітка з коментаря не працює");
+});
+test("списання: тихі виправлення без w, давні записи, гравець без бота й режим тесту — нічого й без позначок", () => {
+  const none = (data, o = {}) => assert.deepEqual(core.withdrawals(C0({ data, tg: o.tg || wdTg() })), { msgs: [], ops: [] });
+  none(wdData({ id: "c1", d: "2026-11-10", a: -100, n: "помилка" }));
+  none(wdData({ ...WD, d: "2026-10-01" }));
+  none(wdData(), { tg: { chats: { p1: chats.p1 } } });
+  const test_ = wdData(); test_.settings.testMode = true; test_.settings.org = "p1";
+  none(test_);
+});
+test("/notify sync і cron: списання надсилається один раз, позначка — комітом «списання з балансу»", async (t) => {
+  clock(t);
+  const data = wdData({ ...WD, d: core.kyiv(new Date()).date });
+  data.settings.payFrom = "2099-01-01"; // без списань за ігри: лише ручне
+  const call = async () => { const r = await worker.fetch(req("/notify", { method: "POST", headers: { Origin: "https://stock3.github.io", Authorization: "Bearer owner-token" }, body: JSON.stringify({ mode: "sync" }) }), env, ctxMock()); return r.json(); };
+  let w = mockWorld({ data, tg: wdTg() }), j;
+  await quiet(async () => { j = await call(); });
+  assert.deepEqual(j.sent, ["Вова"]);
+  const m = w.sent.find((x) => x.chat_id === 103);
+  assert.equal(m.text, "💸 Списано 100 грн — футбол 17.12 поза графіком. Баланс -19 грн");
+  assert.deepEqual(m.reply_markup, BTN);
+  assert.ok(tgState(w).sent.w1.p3.wd);
+  assert.ok(w.commits.some((c) => c.message === "Бот: списання з балансу"));
+  await quiet(async () => { j = await call(); });
+  assert.deepEqual(j.sent, []);
+  // cron — страховка, якщо сайт не достукався
+  w = mockWorld({ data, tg: wdTg() });
+  for (let i = 0; i < 2; i++) { const c = ctxMock(); await quiet(async () => { await worker.scheduled({}, env, c); await c.done(); }); }
+  assert.equal(w.sent.filter((x) => /Списано/.test(x.text)).length, 1);
 });

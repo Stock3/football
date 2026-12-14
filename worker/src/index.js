@@ -8,7 +8,8 @@
 //   POST /notify  — кнопки сайту {mode: thanks|remind|gather|cancel|sync|played|unlink, player?, game?}; Authorization: Bearer <GitHub-токен редактора>
 //                   unlink — прибрати привʼязку чату гравця (tg.json), без повідомлення гравцю
 //                   thanks — подяки за нові поповнення балансу
-//                   sync/played — сайт щойно зберіг data.json: звірити опитування, надіслати підсумок гри зі списанням і подяки за поповнення
+//                   sync/played — сайт щойно зберіг data.json: звірити опитування, надіслати підсумок гри зі списанням, подяки за поповнення
+//                   й повідомлення про списання з балансу вручну
 //   GET/POST /profile — ✏️ профіль гравця з Telegram Mini App (profile.html): Authorization: tma <initData>; лише редаговані поля
 //                   свого запису (profile.js), коміт «Бот: профіль Імʼя»; CORS — лише SITE_ORIGIN
 //   GET  /setup?key=TG_SECRET — підключити webhook і меню команд
@@ -128,8 +129,8 @@ function routeEdit(C, e) {
 // ---------- опитування ----------
 // Крок опитування як транзакція: прочитати data.json і tg.json → poll.step → записати обидва файли ОДНИМ комітом (ghCommit).
 // Конфлікт (гілку змінив хтось інший після читання) — перечитати й порахувати заново (до 4 спроб; обробники ідемпотентні).
-// Повідомлення — лише після коміту. Запрошення, що не дійшли (бот заблокований), — окремим кроком {t:"nobot"}:
-// гравець тримає місце, організатору — 📵.
+// Повідомлення — лише після коміту. Запрошення й нагадування після доставки — окремим кроком {t:"invmsg"}: id повідомлень
+// у poll.inv[pid].msg; що не дійшло (бот заблокований) — гравець тримає місце, організатору — 📵.
 async function pollRun(env, ev) {
   let st, C, r;
   for (let attempt = 1; ; attempt++) {
@@ -160,11 +161,11 @@ async function pollRun(env, ev) {
       catch (err) { if (!/not modified/i.test(err.message)) throw err; }
     });
   }
-  const sent = [], failed = [], nobot = [], bcFailed = [], sumFailed = [], lv = { gid: null, sent: {}, failed: [] }, vt = { id: null, sent: {}, failed: [], adm: null };
+  const sent = [], failed = [], iv = { sent: {}, failed: [] }, bcFailed = [], sumFailed = [], lv = { gid: null, sent: {}, failed: [] }, vt = { id: null, sent: {}, failed: [], adm: null };
   for (const m of r.msgs) {
     const res = await safe("deliver", () => deliver(env, C, m)), ok = !!res; // res — message_id (або true), false — не дійшло
     if (m.pid && !m.admin) (ok ? sent : failed).push(m.name);
-    if (!ok && m.inv) nobot.push(m.inv);
+    if (m.inv) { if (!ok) iv.failed.push(m.inv); else if (typeof res === "number") iv.sent[m.inv] = res; }
     if (!ok && m.bc && !m.sum) bcFailed.push(m.name);
     if (!ok && m.sum) sumFailed.push(m.name);
     if (m.lv) { lv.gid = m.lv; if (ok) lv.sent[m.pid] = typeof res === "number" ? res : null; else lv.failed.push(m.pid); }
@@ -176,7 +177,8 @@ async function pollRun(env, ev) {
   if (bcFailed.length && ac != null) await safe("розсилка", () => tgSend(env, ac, "⚠️ Розсилка не дійшла: " + bcFailed.join(", ")));
   if (sumFailed.length && ac != null) await safe("підсумки сезону", () => tgSend(env, ac, "⚠️ Підсумки сезону не дійшли: " + sumFailed.join(", ")));
   if (r.weather) await safe("погода", () => sendWeather(env, C, r.weather.chat, r.weather.date, r.weather.as));
-  if (nobot.length) await safe("nobot", () => pollRun(env, { t: "nobot", pids: nobot }));
+  // запрошення розіслано: запамʼятати id повідомлень, кому не дійшло — 📵
+  if (iv.failed.length || Object.keys(iv.sent).length) await safe("запрошення", () => pollRun(env, { t: "invmsg", game: (r.tg || C.tg).poll.game, ...iv }));
   // 🦁 бюлетені «Лев матчу» розіслано: запамʼятати id повідомлень (наприкінці невикористані редагуються), кому не дійшло — не голосує
   if (lv.gid) await safe("лев матчу", () => pollRun(env, { t: "lionmsg", ...lv }));
   // 🗳 опитування організатора розіслано: id повідомлень (голоси й закриття їх редагують), кому не дійшло — геть з опитування
@@ -221,11 +223,11 @@ async function notify(request, env) {
   else if (mode === "remind") r = core.reminders(C, { manual: true, player: String(b.player || "") });
   else if (mode === "gather" || mode === "cancel") r = core.announce(C, mode, String(b.game || ""));
   else if (mode === "sync" || mode === "played") {
-    // спершу опитування (може змінити data.json), потім підсумок гри й подяки на свіжих даних
+    // спершу опитування (може змінити data.json), потім підсумок гри, подяки й списання на свіжих даних
     const a = await pollRun(env, { t: "sync" });
     const st2 = await load(env), C2 = ctx(env, st2);
-    const pg = core.postGame(C2, b.game ? String(b.game) : ""), th = core.thanks(C2);
-    const res = await run(env, st2, C2, { msgs: [...pg.msgs, ...th.msgs], ops: [] });
+    const pg = core.postGame(C2, b.game ? String(b.game) : ""), th = core.thanks(C2), wd = core.withdrawals(C2);
+    const res = await run(env, st2, C2, { msgs: [...pg.msgs, ...th.msgs, ...wd.msgs], ops: [] });
     // 🦁 одразу після підсумку гри — голосування «Лев матчу» (не критично: збій не ламає відповідь сайту, cron спробує ще)
     try { await pollRun(env, { t: "lion" }); } catch (e) { console.log("лев матчу:", e.message); }
     // 🏅 нові досягнення — окремим повідомленням (у підсумок гри не додаються)
@@ -291,10 +293,10 @@ async function cron(env) {
   // опитування: автозапуск, «скажу пізніше», нагадування тим, хто мовчить, закриття в час гри
   try { await pollRun(env, { t: "tick" }); } catch (e) { console.log("cron опитування:", e.message); }
   const st = await load(env), C = ctx(env, st);
-  // подяки й підсумки гри — страховка, якщо сайт не достукався до /notify; нагадування — за розкладом з Налаштувань
+  // подяки, списання вручну й підсумки гри — страховка, якщо сайт не достукався до /notify; нагадування — за розкладом з Налаштувань
   // нагадування перед грою (за settings.gameSoon.before хв) і дні народження (лише організатору) — один раз
-  const a = core.thanks(C), p = core.postGame(C), b = core.reminders(C), s = core.gameSoon(C), d = core.birthdays(C);
-  await run(env, st, C, { msgs: [...a.msgs, ...p.msgs, ...b.msgs, ...s.msgs, ...d.msgs], ops: [...a.ops, ...b.ops] });
+  const a = core.thanks(C), w = core.withdrawals(C), p = core.postGame(C), b = core.reminders(C), s = core.gameSoon(C), d = core.birthdays(C);
+  await run(env, st, C, { msgs: [...a.msgs, ...w.msgs, ...p.msgs, ...b.msgs, ...s.msgs, ...d.msgs], ops: [...a.ops, ...b.ops] });
   // 🦁 «Лев матчу»: закрити голосування, якщо минула година, і почати для гри, підсумок якої щойно розіслано
   try { await pollRun(env, { t: "lion" }); } catch (e) { console.log("cron лев матчу:", e.message); }
   // 🏅 нові досягнення (страховка, якщо сайт не достукався; перший запуск — тихий початковий стан)

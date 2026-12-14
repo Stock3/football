@@ -194,9 +194,10 @@ test("«Передумав» після «Буду» — як /out; після �
   assert.deepEqual(G(W2).c, ["p3"]);
   assert.match(adm(r), /✅ Вова — буде/);
 });
-test("/out: питає причину → причина організатору, наступного запрошено; /skip — без причини; не в складі — «Тебе й так немає»", () => {
+test("/out: питає причину → причина організатору, наступного запрошено; /skip — без причини; неактивний не в складі — «Тебе й так немає»", () => {
   const W = world(); say(W, "/poll", "p1");
-  assert.equal(say(W, "/out", "p2").msgs[0].text, "Тебе й так немає в списку");
+  assert.equal(say(W, "/out", "p13").msgs[0].text, "Тебе й так немає в списку");
+  assert.equal(P(W).inv.p13, undefined);
   press(W, "p2", "y"); press(W, "p3", "y");
   let r = say(W, "/out", "p2");
   assert.equal(r.msgs[0].text, DEF.say.askReason);
@@ -595,4 +596,130 @@ test("підсумок гри: рядок «📈 Elo» — перемога, п�
   // скасована гра — запису Elo немає, рядка «📈» теж
   const n = pgFixture(10, 8); n.games[0].x = true;
   assert.ok(core.postGame(ctxNow(n), "g7").msgs.every((m) => !/📈/.test(m.text)));
+});
+
+// ---------- «❌ Не зможу» внизу чату (/out) за станом гравця ----------
+const bottomNo = (W, pid, now) => say(W, "❌ Не зможу", pid, now);
+const delivered = (W, sent) => go(W, { t: "invmsg", game: P(W).game, sent, failed: [] });
+const snap = (W, r) => ({ data: W.data, tg: W.tg, msgs: r.msgs, edits: r.edits, note: r.note });
+
+test("invmsg: запамʼятовує id запрошення тим, хто ще не відповів; чужа гра — нічого", () => {
+  const W = world(); say(W, "/poll", "p1");
+  press(W, "p3", "y"); // натиснув на msg 77
+  const r = delivered(W, { p2: 555, p3: 556 });
+  assert.equal(P(W).inv.p2.msg, 555);
+  assert.equal(P(W).inv.p3.msg, 77);
+  assert.equal(r.note, "запрошення доставлено");
+  assert.equal(go(W, { t: "invmsg", game: "gZ", sent: { p4: 9 }, failed: [] }).tg, null);
+});
+test("/out запрошеного (без відповіді, «пізніше», nobot) = кнопка «❌ Не зможу» під запрошенням", () => {
+  const states = {
+    "без відповіді": () => "p2",
+    "пізніше": (W) => { press(W, "p2", "l"); return "p2"; },
+    // p5 запрошували без бота, а потім людина підключилась
+    "nobot": (W) => { W.tg.chats.p5 = { id: chat("p5") }; return "p5"; },
+  };
+  for (const [name, prep] of Object.entries(states)) {
+    const A = world(), B = world();
+    for (const W of [A, B]) { say(W, "/poll", "p1"); delivered(W, { p2: 77, p5: 77 }); }
+    const pid = prep(A); prep(B);
+    const a = bottomNo(A, pid), b = press(B, pid, "n");
+    assert.deepEqual(snap(A, a), snap(B, b), name);
+    assert.equal(P(A).inv[pid].ans, "no", name);
+    assert.equal(P(A).inv[pid].laterUntil, undefined, name);
+    assert.equal(a.edits[0].text, DEF.say.skipped, name);
+    assert.equal(a.edits[0].msg, 77, name);
+    assert.deepEqual(a.edits[0].kb.inline_keyboard[0].map((x) => x.text), ["🔄 Передумав", "🌦 Погода"], name);
+    assert.ok(to(a, pid).some((m) => DEF.pollNo.some((t) => m.text === t.replace("{name}", name === "nobot" ? "Дана" : "Борис"))), name);
+    assert.match(adm(a), /— не зможе → запрошено: Іра/, name); // p9 — наступний у черзі
+    assert.equal(P(A).wait, undefined, name + ": причину не питаємо");
+  }
+});
+test("/out того, хто чекає місця: з черги прибрано, відповідь і звіт; місце йому вже не дістається", () => {
+  const W = world(); startFull(W);
+  say(W, "/in", "p9");
+  assert.ok(P(W).inv.p9.req);
+  const r = bottomNo(W, "p9");
+  assert.equal(P(W).inv.p9.req, undefined);
+  assert.equal(P(W).inv.p9.ans, "no");
+  assert.equal(to(r, "p9")[0].text, "Записав: цього разу без тебе 👌");
+  assert.equal(adm(r), "❌ Іра — більше не чекає місця");
+  assert.equal(r.data, null);
+  say(W, "/out", "p2");
+  assert.match(adm(say(W, "/skip", "p2")), /запрошено: Їжак$/);
+  // повторно — вже записано
+  assert.equal(to(bottomNo(W, "p9"), "p9")[0].text, "Уже записав: не зможеш");
+});
+test("/out, коли вже «ні»: лише відповідь, стан не змінюється", () => {
+  const W = world(); say(W, "/poll", "p1");
+  press(W, "p2", "n");
+  const r = bottomNo(W, "p2");
+  assert.equal(to(r, "p2")[0].text, "Уже записав: не зможеш");
+  assert.equal(r.msgs.length, 1);
+  assert.equal(r.data, null);
+  assert.equal(r.tg, null);
+});
+test("/out ще не запрошеного: «ні» наперед — у цьому зборі його не запрошують", () => {
+  const W = world(); say(W, "/poll", "p1");
+  assert.equal(P(W).inv.p9, undefined);
+  const r = bottomNo(W, "p9");
+  assert.deepEqual(P(W).inv.p9, { at: NOW.toISOString(), ans: "no" });
+  assert.equal(to(r, "p9")[0].text, "Записав: цього разу без тебе 👌");
+  assert.equal(adm(r), "❌ Іра — не зможе (ще не був запрошений)");
+  assert.equal(r.msgs.filter((m) => m.inv).length, 0);
+  assert.match(adm(press(W, "p2", "n")), /запрошено: Їжак$/); // Іру пропущено
+  const last = press(W, "p3", "n");
+  assert.match(adm(last), /Черга закінчилась/);
+  assert.equal(last.msgs.filter((m) => m.inv).length, 0);
+  assert.equal(P(W).inv.p9.ans, "no");
+  assert.ok(poll.groups(G(W), P(W)).no.includes("p9"));
+});
+test("/out у грі (c/y/b чи «буде») — причина, як раніше; без опитування чи після закриття — без змін стану", () => {
+  const W = world();
+  assert.equal(bottomNo(W, "p2").msgs[0].text, DEF.say.noPoll);
+  say(W, "/poll", "p1");
+  press(W, "p2", "y");
+  assert.equal(to(bottomNo(W, "p2"), "p2")[0].text, DEF.say.askReason);
+  G(W).y = ["p9"]; // доданий на сайті, запису в опитуванні немає
+  assert.equal(to(bottomNo(W, "p9"), "p9")[0].text, DEF.say.askReason);
+  say(W, "/endpoll", "p1");
+  for (const pid of ["p3", "p10"]) {
+    const r = bottomNo(W, pid);
+    assert.equal(r.msgs[0].text, DEF.say.noPoll);
+    assert.equal(r.data, null);
+    assert.equal(r.tg, null);
+  }
+});
+test("«✅ Хочу грати» і «✅ Буду» для запрошеного без відповіді чи «пізніше»: той самий склад або черга", () => {
+  const others = ["p12", "p11", "p1", "p3", "p4", "p6", "p7", "p8", "p9", "p10"];
+  for (const later of [false, true]) for (const full of [false, true]) {
+    const A = world(), B = world();
+    for (const W of [A, B]) {
+      say(W, "/poll", "p1");
+      if (later) press(W, "p2", "l");
+      if (full) G(W).c = [...others]; // склад добрали на сайті
+    }
+    say(A, "✅ Хочу грати", "p2");
+    press(B, "p2", "y");
+    const what = `later=${later} full=${full}`;
+    const pick = (W) => { const { msg: _m, ...inv } = P(W).inv.p2; return { inv, c: G(W).c, queueFront: P(W).queueFront }; };
+    assert.deepEqual(pick(A), pick(B), what);
+    assert.equal(G(A).c.includes("p2"), !full, what);
+    assert.equal(!!P(A).inv.p2.req, full, what);
+  }
+});
+test("режим тесту: /as Імʼя «❌ Не зможу» — запрошений, ще не запрошений, у грі", () => {
+  const data = fixture(); data.settings.testMode = true;
+  const W = world({ data }); say(W, "/poll", "p1");
+  delivered(W, { p2: 555 });
+  let r = say(W, "/as Борис ❌ Не зможу", "p1");
+  assert.equal(P(W).inv.p2.ans, "no");
+  assert.deepEqual([r.edits[0].chat, r.edits[0].msg, r.edits[0].pid], [chat("p1"), 555, "p2"]);
+  assert.ok(r.msgs.filter((m) => !m.admin).every((m) => m.chat === chat("p1")));
+  r = say(W, "/as Їжак /out", "p1");
+  assert.deepEqual([P(W).inv.p10.ans, r.msgs.find((m) => !m.admin).as], ["no", "p10"]);
+  assert.match(adm(r), /Їжак — не зможе \(ще не був запрошений\)/);
+  press(W, "p1", "y"); // організатор — сам
+  r = say(W, "/out", "p1");
+  assert.equal(r.msgs[0].text, DEF.say.askReason);
 });
