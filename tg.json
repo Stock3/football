@@ -531,7 +531,7 @@
   "game": "g20261218",
   "open": true,
   "startedAt": "2026-12-17T08:30:19.842Z",
-  "announced": null,
+  "announced": "2026-12-17T19:20:39.537Z",
   "short": false,
   "queueFront": [],
   "inv": {
@@ -593,7 +593,7 @@
    },
    "p15": {
     "at": "2026-12-17T11:15:53.177Z",
-    "ans": null,
+    "ans": "yes",
     "msg": 1547,
     "remindedAt": "2026-12-17T14:30:20.038Z"
    },
